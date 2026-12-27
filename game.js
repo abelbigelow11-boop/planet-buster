@@ -15,7 +15,7 @@ const parse=k=>{const[c,f,m,h,x]=k.split('|');return{c:+c,f:+f,m:m?m.split(','):
 const autoName=b=>(b.c===0&&b.f===0&&!b.h&&!b.x)?'TNT':[...(b.m.length>2?['Tricked-out']:b.m.map(m=>MOD[m].n.split(' ')[0])),b.h?MAT[b.h].n.split(' ')[0]:'',b.f?FILL[b.f].n.split(' ')[0]:'',b.x?specOf(b.x).n+' '+['bomb','shell','drum','buster','cracker'][b.c]:CASE[b.c].n].filter(Boolean).join(' ').replace(/^(.)(.*)$/,(_,a,z)=>a+z.toLowerCase());
 const nameOf=k=>G.names[k]||autoName(parse(k));
 function stats(b){const C=CASE[b.c],F=FILL[b.f],cost={...C.cost},add=(c,n)=>{for(const k in c)cost[k]=(cost[k]||0)+c[k]*n};add(F.cost,C.units);add(MAT[b.h].cost,C.units);add(specOf(b.x).cost,C.units);for(const m of b.m)add(MOD[m].cost,C.units);
- for(const k in cost)cost[k]=Math.ceil(cost[k]);const P=C.units*F.x*(b.h===5?1.6:1),wr=b.h===1?1.3:1,q=Math.cbrt(P),dr=b.m.includes('drill');return{P,R:7*q*wr*(dr?.75:1),D:2.6*q*(dr?1.9:1),wr,w:C.w,cost}}
+ for(const k in cost)cost[k]=Math.ceil(cost[k]);const H=MAT[b.h],P=C.units*F.x*(b.h===5?1.6:1)*(H.pw||1),wr=(b.h===1?1.3:1)*(H.wr||1),dp=H.dp||1,q=Math.cbrt(P),dr=b.m.includes('drill');return{P,R:7*q*wr*(dr?.75:1),D:2.6*q*dp*(dr?1.9:1),dp,wr,w:C.w,cost}}
 const eq=k=>G.eq[k]==null?null:PART[k].list[G.eq[k]];
 const planeOk=()=>['body','wing','eng','bay'].every(k=>G.eq[k]!=null);
 const lift=()=>planeOk()?eq('body').lift+eq('wing').lift+eq('eng').lift:0;
@@ -58,17 +58,20 @@ function detonate(f,d){const b=f.b,st=stats(b),has=m=>b.m.includes(m),P=st.P;let
   if(X===8){hits=[{d,P:P*1.7,t:2,suck:2.6,c:'#ff7df0'}];actor(k,1,2,(t,m)=>{place(m,d,8+Rr*.4,fw);m.rotateY(t*9);m.scale.setScalar(Math.max(.01,Rr*.32*(t<1.75?Math.sqrt(t/1.75):(2-t)*4)));if(t<1.7){const o=m.position.clone();for(let i=0;i<4;i++){const p=o.clone().addScaledVector(new V3().randomDirection(),Rr*(1+Math.random()));puff(i%2?solid:fire,{p,v:o.clone().sub(p).multiplyScalar(2.2),s:Rr*.05+.4,life:.55,c:['#ff7df0',curP.col[2],'#ffb04a',curP.col[0]][i]})}}})}
   if([2,3,4].includes(X)||X>=100)free(k)}
  if(b.h===3)hits=hits.concat(hits.length>12?hits.map(h=>({...h,d:off(h.d,Math.random()*6.28,Rr*.5),P:h.P*.5,t:h.t+.15})):hits.flatMap(h=>list(4,i=>({...h,d:off(h.d,i*1.571+.6,Rr*1.1),P:h.P*.14,t:h.t+.15+i*.05}))));
+ const H=MAT[b.h];if(H.shards)hits=hits.concat(hits.length>10?hits.map(h=>({...h,d:off(h.d,Math.random()*6.28,Rr*.6),P:h.P*.7,t:h.t+.2,candy:1})):hits.flatMap(h=>list(H.shards,i=>({...h,d:off(h.d,i*TAU/H.shards,Rr*1.4),P:h.P*.11,t:h.t+.2+i*.05,candy:1}))));
+ if(H.echo)hits=hits.concat(hits.map(h=>({...h,P:h.P*H.echo,t:h.t+1})));
+ if(H.gas)for(let i=0;i<H.gas;i++)hits.push({d:off(d,Math.random()*6.28,Rr*Math.random()*1.5),P:P*.09,t:.6+i*.35,c:'#a9c24a'});
  if(b.h===4)hits=hits.concat(hits.flatMap(h=>[1,2].map(i=>({...h,P:h.P*.3,t:h.t+i*.5}))));
  if(has('bounce'))hits=hits.flatMap(h=>list(3,i=>({...h,d:h.d.clone().addScaledVector(fw,Rr*1.1*i/R0).normalize(),P:h.P*.45,t:h.t+i*.55})));
  if(has('cluster'))hits=hits.flatMap(h=>[0,1,2,3,4,5].map(i=>({...h,d:off(h.d,i*1.047+Math.random()*.4,st.R*(.7+Math.random()*.4)),P:h.P*.25,t:h.t+i*.09})));
  if(has('echo'))hits=hits.concat(hits.map(h=>({...h,P:h.P*.6,t:h.t+.8})));
  if(has('fire'))for(let i=0;i<5;i++)hits.push({d:off(d,Math.random()*6.28,st.R*(.4+Math.random()*.7)),P:P*.08,t:.5+i*.4});
  if(hits.length>150){const n=Math.ceil(hits.length/150);hits=hits.filter((_,i)=>i%n===0).map(h=>({...h,P:h.P*n}))}
- const mult=(has('magnet')?1.7:1)*(b.h===2?1.5:1)*(f.byPlane?1.5*(1+Math.min(10,combo)*.1):1);
- hits.forEach(h=>queue.push({c:FILL[b.f].col,...h,dr:has('drill')||h.dr,wr:st.wr*(h.wq||1),mult:mult*(h.lm||1)}));busy+=hits.length;
+ const mult=(has('magnet')?1.7:1)*(b.h===2?1.5:1)*(H.lm||1)*(f.byPlane?1.5*(1+Math.min(10,combo)*.1):1);
+ hits.forEach(h=>queue.push({c:FILL[b.f].col,...h,dr:has('drill')||h.dr,dp:st.dp,wr:st.wr*(h.wq||1),mult:mult*(h.lm||1)}));busy+=hits.length;
  if(f.byPlane){combo=comboT>0?combo+1:0;comboT=5}
  if(Rr*(X===3||X>=100?2:1)>30||(X===6&&f.byPlane)){wide=2.6+st.R*.015;wideD.copy(d)}}
-function hit(h){const q=Math.cbrt(h.P/curP.hard),R=7*q*(h.wr||1)*(h.dr?.75:1),D=2.6*q*(h.dr?1.9:1);busy--;if(won)return;
+function hit(h){const q=Math.cbrt(h.P/curP.hard),R=7*q*(h.wr||1)*(h.dr?.75:1),D=2.6*q*(h.dp||1)*(h.dr?1.9:1);busy--;if(won)return;
  boomFx(h.d,Math.max(R,4),h.c);if(h.candy)for(let i=0;i<26;i++)puff(fire,{p:h.d.clone().multiplyScalar(ground(h.d)+1),v:new V3().randomDirection().addScaledVector(h.d,1.4).multiplyScalar(14+R*Math.random()),s:.5+R*.045,life:1.9,g:30,c:h.lm?['#ff5a8a','#ffd84a','#3fc6d6','#8ad24a','#ff8a2e'][i%5]:i%3?'#fff4cf':'#ffe27a'});const l=crater(h.d,R,D);for(const k in l)l[k]*=h.mult*curP.loot*curP.hard*yieldOf(h.P);
  for(const o of props){if(o.dead||o.d.distanceTo(h.d)*R0>R*(h.suck||1.05))continue;o.dead=true;setProp(o);const m=h.mult*curP.loot;
   if(o.k==='tree')l.p=(l.p||0)+2*m;if(o.k==='rock')l.s=(l.s||0)+7*m;if(o.k==='gem')l.c=(l.c||0)+3*m;if(o.k==='bot'){l.s=(l.s||0)+30*m;l.p=(l.p||0)+10*m}
@@ -85,12 +88,12 @@ function destroyed(){won=true;planet.visible=clouds.visible=target.visible=false
  flash(1);shake=7;for(let i=0;i<5;i++)setTimeout(()=>sBoom(90-i*12),i*260);
  const m=curP.loot,b={s:4000*m,p:2500*m,c:300*m,u:80*m,a:10*m,[curP.mat]:150};gain(b);G.sel=G.inv[G.sel]?G.sel:TNT;save();ui();
  rumble(1400,1);setTimeout(()=>{winCard(b);card=true;ui();$('next').focus()},3600)}
-function winCard(b){const nx=PLANETS[(G.pi+1)%PLANETS.length];$('wt').textContent=curP.n+' is gone';$('wp').textContent=`It took ${G.n} explosion${G.n===1?'':'s'}. Fly your spaceship through the debris to ${nx.n}, where you can mine ${RES[nx.mat][0].toLowerCase()}. Scoop up loot on the way, or upgrade first in the Ships tab.`;$('wc').innerHTML=b?costs(b):''}
-const setPlanet=()=>{curP=PLANETS[G.pi%PLANETS.length];const lap=Math.floor(G.pi/PLANETS.length);let s=null;if(G.dig){try{const a=atob(G.dig);if(a.length===VN){s=new Uint8Array(VN);for(let i=0;i<VN;i++)s[i]=a.charCodeAt(i)}}catch(e){}}
- makePlanet(G.pi,s);if(lap)curP={...curP,n:curP.n+' '+(lap+1),hard:curP.hard*8**lap,loot:curP.loot*5**lap}};
+function winCard(b){const nx=planetOf(G.pi+1);$('wt').textContent=curP.n+' is gone';$('wp').textContent=`It took ${G.n} explosion${G.n===1?'':'s'}. Fly your spaceship through the debris to ${nx.n}, where you can mine ${RES[nx.mat][0].toLowerCase()}. Scoop up loot on the way, or upgrade first in the Ships tab.`;$('wc').innerHTML=b?costs(b):''}
+const setPlanet=()=>{curP=planetOf(G.pi);let s=null;if(G.dig){try{const a=atob(G.dig);if(a.length===VN){s=new Uint8Array(VN);for(let i=0;i<VN;i++)s[i]=a.charCodeAt(i)}}catch(e){}}
+ makePlanet(G.pi,s);};
 $('next').onclick=()=>launch();
 function launch(){if(!won||!card||mode==='space')return;mode='space';for(const k in held)held[k]=0;$('app').classList.add('fly');$('drop').textContent='Fire';$('land').textContent='Skip';noteT=0;
- Space.start({eq:G.eq,paint:G.paint,from:curP,to:PLANETS[(G.pi+1)%PLANETS.length],on(e,k,n,p){
+ Space.start({eq:G.eq,paint:G.paint,from:curP,to:planetOf(G.pi+1),on(e,k,n,p){
   if(e==='shoot')tone(900,240,.09,.05,'square');if(e==='rock')sBoom(12);if(e==='hurt'){sBoom(30);flash(.35);rumble(350,.9)}
   if(e==='loot'){tone(620,1150,.1,.1);pop({p:p.clone()},{[k]:n})}
   if(e==='arrive'||e==='wreck')setTimeout(()=>arrive(e==='wreck'),e==='wreck'?700:0);uiT=9}});resize();ui();tone(60,420,1.8,.16,'sawtooth')}
@@ -153,7 +156,7 @@ function goal(){const r=G.res;if(mode==='space')return Space.st.t>9?'':usePad?'L
 let html='',pend=false;
 function ui(){ // free TNT so nobody ever gets stuck
  if(!busy&&!fl&&!won&&!usable()&&!can(stats(parse(TNT)).cost)){G.inv[TNT]=(G.inv[TNT]||0)+1;G.sel=TNT;note('You found a spare stack of TNT')}
- $('res').innerHTML=Object.keys(RES).filter(k=>k==='s'||k==='p'||G.res[k]>0).map(k=>`<span class="r" title="${RES[k][0]}">${icon(k)}${fmt(G.res[k])}</span>`).join('');
+ $('res').innerHTML=Object.keys(RES).filter((k,i)=>i<2||(G.res[k]>=1&&(i<5||k===curP.mat||(mode==='shop'&&(tab==='bomb'||tab==='ship'))))).map(k=>`<span class="r" title="${RES[k][0]}">${icon(k)}${fmt(G.res[k])}</span>`).join('');
  $('pname').textContent=curP.n;const h=won?0:integrity()*100;$('bar').firstChild.style.width=h+'%';$('phealth').textContent=won?'Destroyed':(h>99.99?'100':h>=99?h.toFixed(2):h.toFixed(1))+'% of the planet left';
  $('win').classList.toggle('show',won&&card&&mode==='shop'&&tab!=='ship');
  if(mode==='space'){const q=Space.st;$('pname').textContent='To '+q.to.n;$('bar').firstChild.style.width=Space.progress()*100+'%';$('phealth').textContent=`Shield ${Math.max(0,q.shield)} of ${q.max}`}
@@ -199,7 +202,7 @@ function partList(P){let h='';for(const k in P){const L=P[k].list.map((p,i)=>{co
  return h+'<p>Better parts show up here when you have the resources for them.</p>'}
 const paints=()=>`<h3>Paint</h3><div class="sw">${PAINT.map((c,i)=>`<button id="pt${i}" data-a="paint" data-v="${c}" class="${c===G.paint?'on':''}" style="background:${c}" aria-label="Paint ${i+1}"></button>`).join('')}</div>`;
 function vShip(){const q=k=>SHIP[k].list[G.eq[k]];return`<h2>Spaceship dock</h2>`+stat('Shield',q('hull').shield,14,q('hull').shield)+stat('Speed',q('thr').v,165,q('thr').v)+stat('Power',q('gun').dmg*q('gun').shots,9,q('gun').dmg*q('gun').shots)+stat('Scoop',q('mag').reach,24,q('mag').reach+' m')
- +(won&&card?`<div class="row"><button class="go" id="lift" data-a="launch" style="font-size:19px">Launch to ${PLANETS[(G.pi+1)%PLANETS.length].n}</button></div>`:`<p style="margin-top:10px">Destroy ${esc(curP.n)} completely, then fly this ship to the next planet. The debris field is full of loot.</p>`)+partList(SHIP)+paints()}
+ +(won&&card?`<div class="row"><button class="go" id="lift" data-a="launch" style="font-size:19px">Launch to ${planetOf(G.pi+1).n}</button></div>`:`<p style="margin-top:10px">Destroy ${esc(curP.n)} completely, then fly this ship to the next planet. The debris field is full of loot.</p>`)+partList(SHIP)+paints()}
 let shown='';function preview(){const k=tab==='bomb'?'b'+keyOf(G.bd):tab+JSON.stringify(G.eq)+G.paint;if(k===shown)return;shown=k;spinY=.6;while(holder.children.length)free(holder.children[0]);
  const m=tab==='bomb'?bombModel(G.bd):tab==='ship'?shipModel(G.eq,G.paint):planeModel(G.eq,G.paint);m.scale.setScalar(tab==='bomb'?1.35:tab==='ship'?[1.5,1.15,1.05,.95][G.eq.hull]:.95-(G.eq.wing===4?.35:0));if(tab==='bomb')m.rotation.x=-.25;holder.add(m);holder.m=m}
 // ---------- hide the menu: swipe it down (or tap the handle), swipe up to bring it back

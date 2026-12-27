@@ -72,23 +72,38 @@ function merge(parts){const p=[],c=[];for(const[g0,color,x=0,y=0,z=0]of parts){c
   for(let i=0;i<a.count;i++){p.push(a.getX(i)+x,a.getY(i)+y,a.getZ(i)+z);c.push(k.r,k.g,k.b)}}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeVertexNormals();return g}
 const cyl=(a,b,h,n=8)=>new T.CylinderGeometry(a,b,h,n),box=(x,y,z)=>new T.BoxGeometry(x,y,z),ico=(r,d=0)=>new T.IcosahedronGeometry(r,d),flat=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
-const propGeo=c=>({tree:merge([[cyl(.25,.35,1.2,5),'#6b4a30',0,.5],[cyl(0,1.3,2.2,6),c[5],0,2],[cyl(0,1,1.8,6),c[5],0,3.1]]),
+const DECO={
+ cheese:c=>[[cyl(1.3,1.3,1.1,3),c[5],0,.55],[ico(.28,1),'#e8a01a',.2,1.1,.3],[ico(.2,1),'#e8a01a',-.4,1.1,-.1],[cyl(.05,.05,1.6,4),'#c9905a',0,1.8],[ico(.22,1),'#e8363c',0,2.6]],
+ grave:()=>[[box(1.5,1.7,.4),'#9a96ac',0,.85],[cyl(.75,.75,.4,12).rotateX(Math.PI/2),'#9a96ac',0,1.7],[box(.2,.9,.1),'#55506a',0,1.4,.2],[box(.6,.2,.1),'#55506a',0,1.55,.2],[box(1.7,.25,1.4),'#4a3a34',0,.1,.7]],
+ antenna:()=>[[box(1.5,.6,1.5),'#5d6b82',0,.3],[cyl(.12,.2,2.6,6),'#cfd6de',0,1.7],[cyl(.9,.15,.5,10),'#e6edf5',0,2.6],[ico(.25,1),'#ff5a4a',0,3.4],[cyl(.7,.7,.25,8).rotateX(Math.PI/2),'#ffc23c',.9,.7,.5]],
+ disco:()=>[[cyl(.09,.09,2,5),'#fff',0,1],[ico(.9,1),'#f5f5ff',0,2.7],...[0,1,2,3,4,5].map(i=>[box(.35,.35,.35),['#ff4fa3','#ffd84a','#4fd0ff','#5cf08a','#9a5cff','#ff8a2e'][i],Math.cos(i*1.05)*.8,2.4+(i%3)*.35,Math.sin(i*1.05)*.8])],
+ palm:c=>[[cyl(.16,.3,2.8,6),'#8a5f34',0,1.4],...[0,1,2,3,4,5].map(i=>[cyl(0,.42,2.1,4).scale(1,1,.3).rotateX(1.95).rotateY(i*1.047),i%2?c[5]:'#5fc04a',Math.sin(i*1.047)*.9,2.6,Math.cos(i*1.047)*.9]),[ico(.26,1),'#7a4a24',.25,2.6,.2]],
+ mushroom:c=>[[cyl(.28,.4,1.6,7),'#efe6cc',0,.8],[new T.SphereGeometry(1.2,10,5,0,6.3,0,1.6),c[5],0,1.4],[ico(.24),'#ffe9ff',.55,2.3,.4],[ico(.2),'#ffe9ff',-.5,2.35,-.3],[ico(.18),'#ffe9ff',0,2.55,.2],[cyl(.12,.16,.7,6),'#efe6cc',1.3,.35,.3],[new T.SphereGeometry(.5,8,4,0,6.3,0,1.6),'#c9d84a',1.3,.6,.3]],
+ spike:()=>[[cyl(0,.6,3.8,4),'#3a2a68',0,1.9],[cyl(0,.35,2.2,4),'#4d3a88',.8,1.1,.2],[ico(.3),'#d9a8ff',0,4.1],[ico(.18),'#d9a8ff',.8,2.5,.2]]};
+const CRIT={palm:()=>[[ico(1.3,1).scale(1,.85,1.5),'#6fbf4a',0,1.9],[cyl(.32,.55,2.2,7).rotateX(.5),'#6fbf4a',0,3.2,1.9],[box(.7,.6,1.1),'#7fd055',0,4.4,2.7],[cyl(0,.5,2.6,6).rotateX(-1.9),'#6fbf4a',0,1.7,-2.6],...[-1,1].flatMap(s=>[[cyl(.3,.35,1.3,6),'#5aa83a',s*.7,.6,.8],[cyl(.3,.35,1.3,6),'#5aa83a',s*.7,.6,-.8],[ico(.13),'#111',s*.36,4.6,2.9]]),...[0,1,2,3].map(i=>[cyl(0,.3,.7,4),'#ff8a2e',0,3.1-Math.abs(i-1.5)*.2,.9-i*.7])],
+ grave:()=>[[cyl(1,1.2,1.8,10),'#f2fffa',0,2.2],[new T.SphereGeometry(1,10,6),'#f2fffa',0,3.1],...[-1,1].map(s=>[ico(.2,1),'#221a3a',s*.35,3.3,.9]),[ico(.17,1),'#221a3a',0,2.9,1],...[0,1,2,3,4].map(i=>[ico(.4,1),'#f2fffa',Math.cos(i*1.26)*.85,1.3,Math.sin(i*1.26)*.85])]};
+const propGeo=(c,k)=>({tree:DECO[k]?merge(DECO[k](c)):merge([[cyl(.25,.35,1.2,5),'#6b4a30',0,.5],[cyl(0,1.3,2.2,6),c[5],0,2],[cyl(0,1,1.8,6),c[5],0,3.1]]),
  rock:merge([[ico(1.5),'#8c8590',0,.5],[ico(.9),'#a39ca8',1.3,.3,.4]]),
  gem:merge([[cyl(0,.6,3,5),'#5fe3ff',0,1.5],[cyl(0,.45,2,5),'#a5f2ff',.8,1,.3],[cyl(0,.4,1.6,5),'#35b8e0',-.6,.8,.5]]),
  tank:merge([[cyl(1.3,1.3,2.4,10),'#e8363c',0,1.2],[cyl(1.35,1.35,.4,10),'#ffffff',0,1.3],[cyl(.3,.3,.7,6),'#444444',0,2.7]]),
- bot:merge([[box(2.4,2,2),'#c8ccd4',0,1.6],[box(1.6,1.2,1.4),'#eef0f4',0,3.2],[box(1.1,.35,.1),'#e8363c',0,3.3,.75],[cyl(.06,.06,1,4),'#444444',0,4.2],[ico(.2),'#ffd84a',0,4.8]])});
+ bot:CRIT[k]?merge(CRIT[k]()):merge([[box(2.4,2,2),'#c8ccd4',0,1.6],[box(1.6,1.2,1.4),'#eef0f4',0,3.2],[box(1.1,.35,.1),'#e8363c',0,3.3,.75],[cyl(.06,.06,1,4),'#444444',0,4.2],[ico(.2),'#ffd84a',0,4.8]])});
 function setProp(o){M.compose(o.d.clone().multiplyScalar(ground(o.d)-.1),Q.setFromUnitVectors(UP,o.d),ONE.clone().multiplyScalar(o.dead?0:o.s));pm[o.k].setMatrixAt(o.i,M);pm[o.k].instanceMatrix.needsUpdate=true}
 let curP=null;
-function makePlanet(idx,saved){curP=PLANETS[idx%PLANETS.length];const seed=idx*37.7+3,C=curP.col.map(c=>new T.Color(c));dig.fill(0);
+function makePlanet(idx,saved){curP=planetOf(idx);const seed=idx*37.7+3,C=curP.col.map(c=>new T.Color(c));dig.fill(0);const st=curP.style,cell=st==='tiles'?11:6,holes=st==='holes'?[...Array(90)].map((_,i)=>{const z=h3(i,1,seed|0)*2-1,a=h3(i,2,seed|0)*6.283,r=Math.sqrt(1-z*z);return[r*Math.cos(a),z,r*Math.sin(a),.05+h3(i,3,9)*.11]}):[];
  for(let i=0;i<VN;i++){const x=dirs[i*3],y=dirs[i*3+1],z=dirs[i*3+2];
   let h=fbm(x*1.7+seed,y*1.7+seed*2,z*1.7)*1.7-curP.sea;const n=noise(x*9+seed,y*9,z*9);
   const m=Math.max(0,fbm(x*3+seed,y*3,z*3+9)-.12)*20;
   if(h<0){base[i]=0;tc.copy(C[0]).multiplyScalar(1+clamp(h,-.5,0)*.45)}
   else{base[i]=.5+h*2+m*Math.min(1,h*5);tc.copy(h<.07?C[1]:base[i]>7?C[4]:base[i]>3.6?C[3]:C[2]);tc.multiplyScalar(.95+n*.07)}
+  if(st==='holes'){base[i]=Math.max(base[i],2.5);for(const o of holes){const q=Math.hypot(x-o[0],y-o[1],z-o[2])/o[3];if(q<1){base[i]-=o[3]*75*Math.sqrt(1-q*q);tc.copy(C[0]).multiplyScalar(.75+q*.3)}}}
+  else if(st==='stripes'){if(h>=0)tc.copy(C[[2,1,2,3,5][Math.floor((y*7+noise(x*2+seed,y*2,z*2)*.7+20))%5]]).multiplyScalar(.96+n*.06)}
+  else if(st){const p=[x,y,z].map(v=>(v+1)*cell),g=p.map(Math.floor),r=h3(g[0]+seed|0,g[1],g[2]),r2=h3(g[2],g[0]+seed|0,g[1]);
+   if(st==='tiles'){base[i]=r*1.6+.5;tc.copy(C[r2*6|0]).multiplyScalar(.85+r*.15)}
+   else{base[i]=.5+(r*4|0)*1.7;tc.copy(r2<.07?C[1]:r2<.13?C[5]:C[2+(r2*17%3|0)]);if(p.some((v,k)=>Math.abs([x,y,z][k])<.8&&v-g[k]<.12))tc.copy(C[0])}}
   baseCol.set([tc.r,tc.g,tc.b],i*3)}
  if(saved)for(let i=0;i<VN;i++)dig[i]=saved[i]*.32;
  removed=0;for(let i=0;i<VN;i++){paint(i);removed+=vol(i)/VN}touch();
- for(const k in pm){scene.remove(pm[k]);pm[k].geometry.dispose()}props.length=0;const G=propGeo(curP.col);let s=idx*1000+1;const rnd=()=>h3(s++,17,5);
+ for(const k in pm){scene.remove(pm[k]);pm[k].geometry.dispose()}props.length=0;const G=propGeo(curP.col,curP.deco);let s=idx*1000+1;const rnd=()=>h3(s++,17,5);
  for(const k in PROPN){pm[k]=new T.InstancedMesh(G[k],flat,PROPN[k]);pm[k].frustumCulled=false;scene.add(pm[k]);
   for(let i=0;i<PROPN[k];i++){let d,t=0;do{const z=rnd()*2-1,a=rnd()*6.283,r=Math.sqrt(1-z*z);d=new V3(r*Math.cos(a),z,r*Math.sin(a))}while(base[vIndex(d)]<.4&&t++<30);
    const o={k,i,d,s:.75+rnd()*.7};o.dead=dig[vIndex(d)]>.32;props.push(o);setProp(o)}}

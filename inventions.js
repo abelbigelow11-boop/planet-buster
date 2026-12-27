@@ -16,9 +16,9 @@ const SHAPES=[
  {n:'snowflake',d:'Stamps a six-armed snowflake',f:()=>[[0,0,0],...rr(24,i=>{const a=(i%6)*TAU/6,r=.8*(1+Math.floor(i/6));return[Math.sin(a)*r,Math.cos(a)*r,.1+Math.floor(i/6)*.25]})]},
  {n:'monster claw',d:'Rips four long scratches',f:()=>rr(28,i=>{const l=i%4,q=Math.floor(i/4);return[(l-1.5)*1.3+q*.12,2.7-q*.9,q*.13+l*.03]})}];
 const TWISTS=[{n:'Baby',d:'',k:1},{n:'Greedy',d:'Grabs twice the resources',lm:2,k:.95},{n:'Deep',d:'Digs extra deep',dr:1,k:1},{n:'Chunky',d:'Makes wider holes',wr:1.35,k:1},{n:'Angry',d:'Hits 50% harder',k:1.5},{n:'Hungry',d:'Gobbles up everything around it',suck:2.4,k:1.05},{n:'Party',d:'Throws confetti and extra loot',lm:1.5,candy:1,k:1.1}];
-const WORD={goo:'goo',mag:'magnet',ice:'ice',gum:'gum',emb:'ember'},memo={};
+const WORD={goo:'goo',mag:'magnet',ice:'ice',gum:'gum',emb:'ember',chz:'cheese',ect:'ghost',chp:'robot',gli:'glitter',amb:'amber',stk:'stinky',voi:'void'},memo={};
 function specOf(x){if(x<100)return SPEC[x];if(memo[x])return memo[x];
- const pi=Math.floor(x/100)-1,n=x%100,mat=PLANETS[pi%PLANETS.length].mat,sh=SHAPES[(n*7+pi*5)%12],tw=TWISTS[(n+pi)%7],up=1+Math.min(n,40)*.03+pi*.12;
+ const pi=Math.floor(x/100)-1,n=x%100,mat=planetOf(pi).mat,sh=SHAPES[(n*7+pi*5)%12],tw=TWISTS[(n+pi)%7],up=1+Math.min(n,40)*.03+pi*.12;
  return memo[x]={n:`${tw.n} ${WORD[mat]} ${sh.n}`,d:sh.d+(tw.d?'. '+tw.d:''),cost:{s:3,p:2+n%3,[mat]:+(.8+n%5*.15+Math.min(n,40)*.02).toFixed(2)},sh,tw,mat,up,pi}}
 function inventModel(x,b){const v=specOf(x),g=new T.Group(),c=RES[v.mat][1],PAL=['#ffd84a','#ff5a8a','#3fc6d6','#ff8a2e','#a06ae0','#8ad24a','#f5f5f0'],k=PAL[x%7]===c?'#fff':PAL[x%7],ball=(r,q,X,Y,Z)=>mesh(new T.SphereGeometry(r,12,8),q,X,Y,Z,g);
  // a round critter wearing its blast pattern on its belly and back
