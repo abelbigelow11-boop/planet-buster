@@ -1,0 +1,273 @@
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const KEY='planet-buster-1',TNT='0|0|',NEED=.4;
+const fresh=()=>({res:Object.fromEntries(Object.keys(RES).map(k=>[k,0])),inv:{[TNT]:1},names:{},own:{body:[],wing:[],eng:[],bay:[],hull:[0],thr:[0],gun:[0],mag:[0]},eq:{hull:0,thr:0,gun:0,mag:0},space:0,paint:PAINT[0],pi:0,sel:TNT,bd:{c:0,f:0,m:[],h:0,x:0},mute:false,n:0,dig:''});
+let G=fresh(),tab='drop',mode='shop',load=null,manual=false,fl=null,busy=0,dirty=false,won=false,card=false;const axis={x:0,y:0};let padFire=false;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.res){const f=fresh();G=Object.assign({},f,s,{res:{...f.res,...s.res},bd:{...f.bd,...s.bd},own:{...f.own,...s.own},eq:{...f.eq,...s.eq}})}}catch(e){}
+
+// ---------- helpers
+const fmt=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?(n/1e3).toFixed(n>=1e5?0:1)+'k':Math.floor(n)+'';
+const icon=k=>`<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="${RES[k][1]}" stroke="#260812" d="${RES[k][2]}"/></svg>`;
+const costs=(c,chk)=>Object.keys(c).map(k=>`<span class="r ${chk&&G.res[k]<c[k]?'short':''}" title="${RES[k][0]}">${icon(k)}${fmt(c[k])}</span>`).join('');
+const can=(c,n=1)=>Object.keys(c).every(k=>G.res[k]>=c[k]*n),pay=(c,n=1)=>{for(const k in c)G.res[k]-=c[k]*n};
+const gain=l=>{for(const k in l)G.res[k]+=l[k]};
+const parse=k=>{const[c,f,m,h,x]=k.split('|');return{c:+c,f:+f,m:m?m.split(','):[],h:+h||0,x:+x||0}},keyOf=b=>`${b.c}|${b.f}|${[...b.m].sort().join(',')}`+(b.h||b.x?`|${b.h}|${b.x}`:'');
+const autoName=b=>(b.c===0&&b.f===0&&!b.h&&!b.x)?'TNT':[...(b.m.length>2?['Tricked-out']:b.m.map(m=>MOD[m].n.split(' ')[0])),b.h?MAT[b.h].n.split(' ')[0]:'',b.f?FILL[b.f].n.split(' ')[0]:'',b.x?SPEC[b.x].n+' '+['bomb','shell','drum','buster','cracker'][b.c]:CASE[b.c].n].filter(Boolean).join(' ').replace(/^(.)(.*)$/,(_,a,z)=>a+z.toLowerCase());
+const nameOf=k=>G.names[k]||autoName(parse(k));
+function stats(b){const C=CASE[b.c],F=FILL[b.f],cost={...C.cost},add=(c,n)=>{for(const k in c)cost[k]=(cost[k]||0)+c[k]*n};add(F.cost,C.units);add(MAT[b.h].cost,C.units);add(SPEC[b.x].cost,C.units);for(const m of b.m)add(MOD[m].cost,C.units);
+ for(const k in cost)cost[k]=Math.ceil(cost[k]);const P=C.units*F.x*(b.h===5?1.6:1),wr=b.h===1?1.3:1,q=Math.cbrt(P),dr=b.m.includes('drill');return{P,R:7*q*wr*(dr?.75:1),D:2.6*q*(dr?1.9:1),wr,w:C.w,cost}}
+const eq=k=>G.eq[k]==null?null:PART[k].list[G.eq[k]];
+const planeOk=()=>['body','wing','eng','bay'].every(k=>G.eq[k]!=null);
+const lift=()=>planeOk()?eq('body').lift+eq('wing').lift+eq('eng').lift:0;
+const keys=()=>Object.keys(G.inv).filter(k=>G.inv[k]>0).sort((a,b)=>stats(parse(b)).P-stats(parse(a)).P);
+const usable=()=>keys().some(k=>CASE[parse(k).c].w<=Math.max(HAND,lift()));
+const lw=l=>Object.keys(l).reduce((a,k)=>a+l[k]*CASE[parse(k).c].w,0),ln=l=>Object.values(l).reduce((a,b)=>a+b,0);
+const integrity=()=>clamp(1-removed/NEED,0,1);
+function autoLoad(){load={};if(!planeOk())return;let w=lift(),n=eq('bay').cap;for(const k of keys()){const q=Math.min(G.inv[k],n,Math.floor(w/CASE[parse(k).c].w));if(q>0){load[k]=q;n-=q;w-=q*CASE[parse(k).c].w}}}
+function fixLoad(){if(!load||!manual)autoLoad();else{for(const k in load)load[k]=Math.min(load[k],G.inv[k]||0);if(lw(load)>lift()||(eq('bay')&&ln(load)>eq('bay').cap)){manual=false;autoLoad()}}}
+function save(){try{const o={...G,inv:{...G.inv}};if(fl)for(const k in fl.load)o.inv[k]=(o.inv[k]||0)+fl.load[k];
+ if(won){o.dig='';o.space=1}else{o.space=0;const u=new Uint8Array(VN);for(let i=0;i<VN;i++)u[i]=Math.min(255,Math.round(dig[i]/.32));let s='';for(let i=0;i<VN;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));o.dig=btoa(s)}
+ localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}dirty=false}
+
+// ---------- sound
+let ac=null,nb;const audio=()=>{if(G.mute)return null;if(!ac){try{ac=new(window.AudioContext||webkitAudioContext)();nb=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){return null}}if(ac.state==='suspended')ac.resume().catch(()=>{});return ac};
+let lastB=0;function sBoom(R){const a=audio();if(!a||a.currentTime-lastB<.05)return;lastB=a.currentTime;const t=a.currentTime,L=.6+R*.03,s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=nb;f.type='lowpass';f.frequency.setValueAtTime(1800-R*10,t);f.frequency.exponentialRampToValueAtTime(50,t+L);g.gain.setValueAtTime(Math.min(.7,.3+R*.006),t);g.gain.exponentialRampToValueAtTime(.001,t+L);s.connect(f).connect(g).connect(a.destination);s.start();s.stop(t+L);tone(110-R*.5,28,L*.7,.35,'sine')}
+function tone(f0,f1,L,v,type='triangle',at=0){const a=audio();if(!a)return;const t=a.currentTime+at,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+L);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+L);o.connect(g).connect(a.destination);o.start(t);o.stop(t+L)}
+
+// ---------- bombs in the world
+const falling=[],queue=[];let shake=0,wide=0,wideD=new V3(0,0,1),combo=0,comboT=0;
+function release(k,p,v,byPlane,fwd){const b=parse(k),m=bombModel(b);m.scale.setScalar([.8,.9,1,1.1,1.3][b.c]);m.position.copy(p);scene.add(m);falling.push({b,m,v,byPlane,fwd});busy++;tone(1400,260,1.1,.07,'sine')}
+const actors=[];const actor=(m,s,life,fn)=>{m.scale.setScalar(s);scene.add(m);actors.push({m,life,fn,t:0})};
+function place(m,d,h,fw){m.position.copy(d).multiplyScalar(Math.max(ground(d),60)+h);const z=fw.clone().projectOnPlane(d).normalize(),M2=new T.Matrix4().makeBasis(d.clone().cross(z),d,z);m.quaternion.setFromRotationMatrix(M2)}
+function detonate(f,d){const b=f.b,st=stats(b),has=m=>b.m.includes(m),P=st.P;let hits=[{d,P,t:0}],X=b.x;
+ const off=(d,a,r)=>{const t=new V3(0,1,0).cross(d);if(t.lengthSq()<.01)t.set(1,0,0);t.normalize().applyAxisAngle(d,a);return d.clone().addScaledVector(t,r/R0).normalize()};
+ const Rr=st.R/Math.cbrt(curP.hard),fw=(f.fwd||camUp).clone().projectOnPlane(d).normalize(),ax=d.clone().cross(fw).normalize(),on=a=>d.clone().applyAxisAngle(ax,a),list=(n,fn)=>[...Array(n)].map((_,i)=>fn(i));
+ if(X){const k=specModel(X,b),z=clamp(Rr*.22,1.6,11);
+  if(X===1){const w=Math.max(Rr*.75,6)/R0;hits=list(9,i=>({d:on(w*i),P:P*.24,t:.45*i+.3}));actor(k,z,4.1,(t,m)=>{const a=w*t/.45,q=on(a);place(m,q,z*1.3+Math.abs(Math.sin(t*7))*z*1.4,q.clone().cross(ax).negate());m.rotateZ(Math.sin(t*14)*.2)})}
+  if(X===2)hits=list(26,()=>({d:off(d,Math.random()*6.28,Rr*Math.sqrt(Math.random())*2.8),P:P*.085,t:Math.random()*2.6,c:'#fff4cf',candy:1}));
+  if(X===3){const pt=(x,y,p,t)=>({d:d.clone().addScaledVector(ax,x*Rr/R0).addScaledVector(fw,y*Rr/R0).normalize(),P:P*p,t});hits=[...list(20,i=>pt(Math.sin(i*.314)*2.5,Math.cos(i*.314)*2.5,.03,i*.05)),pt(-.9,.85,.08,1.2),pt(.9,.85,.08,1.4),...list(7,i=>{const a=(i-3)*.42;return pt(Math.sin(a)*1.45,.1-Math.cos(a)*1.45,.035,1.7+i*.09)})]}
+  if(X===4)hits=[{d,P:P*.6,t:0,lm:3,candy:1}];
+  if(X===5){hits=[.1,.16,.24,.34,.46,.6].map((p,i)=>({d,P:P*p,t:.35+i*.6}));actor(k,z,3.5,(t,m)=>{place(m,d,z+Math.abs(Math.cos((t-.35)/.6*Math.PI+Math.PI/2))*32,fw);m.rotateX(t*12)})}
+  if(X===6){hits=list(34,i=>({d:on(i*Math.PI/17),P:P*.1,t:.09*i+.1}));actor(k,z*1.3,3.2,(t,m)=>{const q=on((t-.1)/.09*Math.PI/17);place(m,q,z,q.clone().cross(ax).negate());m.rotateX(t*16)})}
+  if(X===7){const at=t=>off(d,t*4.2,Rr*(.25+t*.17));hits=list(16,i=>({d:at(i*.2),P:P*.15,t:.2*i+.1}));actor(k,z,3.3,(t,m)=>{const q=at(t);place(m,q,Math.sin(t*9)*z*1.6,at(t+.1).sub(q).projectOnPlane(q))})}
+  if(X===8){hits=[{d,P:P*1.7,t:2,suck:2.6,c:'#ff7df0'}];actor(k,1,2,(t,m)=>{place(m,d,8+Rr*.4,fw);m.rotateY(t*9);m.scale.setScalar(Math.max(.01,Rr*.32*(t<1.75?Math.sqrt(t/1.75):(2-t)*4)));if(t<1.7){const o=m.position.clone();for(let i=0;i<4;i++){const p=o.clone().addScaledVector(new V3().randomDirection(),Rr*(1+Math.random()));puff(i%2?solid:fire,{p,v:o.clone().sub(p).multiplyScalar(2.2),s:Rr*.05+.4,life:.55,c:['#ff7df0',curP.col[2],'#ffb04a',curP.col[0]][i]})}}})}
+  if([2,3,4].includes(X))free(k)}
+ if(b.h===3)hits=hits.concat(hits.length>12?hits.map(h=>({...h,d:off(h.d,Math.random()*6.28,Rr*.5),P:h.P*.5,t:h.t+.15})):hits.flatMap(h=>list(4,i=>({...h,d:off(h.d,i*1.571+.6,Rr*1.1),P:h.P*.14,t:h.t+.15+i*.05}))));
+ if(b.h===4)hits=hits.concat(hits.flatMap(h=>[1,2].map(i=>({...h,P:h.P*.3,t:h.t+i*.5}))));
+ if(has('bounce'))hits=hits.flatMap(h=>list(3,i=>({...h,d:h.d.clone().addScaledVector(fw,Rr*1.1*i/R0).normalize(),P:h.P*.45,t:h.t+i*.55})));
+ if(has('cluster'))hits=hits.flatMap(h=>[0,1,2,3,4,5].map(i=>({...h,d:off(h.d,i*1.047+Math.random()*.4,st.R*(.7+Math.random()*.4)),P:h.P*.25,t:h.t+i*.09})));
+ if(has('echo'))hits=hits.concat(hits.map(h=>({...h,P:h.P*.6,t:h.t+.8})));
+ if(has('fire'))for(let i=0;i<5;i++)hits.push({d:off(d,Math.random()*6.28,st.R*(.4+Math.random()*.7)),P:P*.08,t:.5+i*.4});
+ if(hits.length>150){const n=Math.ceil(hits.length/150);hits=hits.filter((_,i)=>i%n===0).map(h=>({...h,P:h.P*n}))}
+ const mult=(has('magnet')?1.7:1)*(b.h===2?1.5:1)*(f.byPlane?1.5*(1+Math.min(10,combo)*.1):1);
+ hits.forEach(h=>queue.push({c:FILL[b.f].col,...h,dr:has('drill'),wr:st.wr,mult:mult*(h.lm||1)}));busy+=hits.length;
+ if(f.byPlane){combo=comboT>0?combo+1:0;comboT=5}
+ if(Rr*(X===3?2:1)>30||(X===6&&f.byPlane)){wide=2.6+st.R*.015;wideD.copy(d)}}
+function hit(h){const q=Math.cbrt(h.P/curP.hard),R=7*q*(h.wr||1)*(h.dr?.75:1),D=2.6*q*(h.dr?1.9:1);busy--;if(won)return;
+ boomFx(h.d,Math.max(R,4),h.c);if(h.candy)for(let i=0;i<26;i++)puff(fire,{p:h.d.clone().multiplyScalar(ground(h.d)+1),v:new V3().randomDirection().addScaledVector(h.d,1.4).multiplyScalar(14+R*Math.random()),s:.5+R*.045,life:1.9,g:30,c:h.lm?['#ff5a8a','#ffd84a','#3fc6d6','#8ad24a','#ff8a2e'][i%5]:i%3?'#fff4cf':'#ffe27a'});const l=crater(h.d,R,D);for(const k in l)l[k]*=h.mult*curP.loot*curP.hard*yieldOf(h.P);
+ for(const o of props){if(o.dead||o.d.distanceTo(h.d)*R0>R*(h.suck||1.05))continue;o.dead=true;setProp(o);const m=h.mult*curP.loot;
+  if(o.k==='tree')l.p=(l.p||0)+2*m;if(o.k==='rock')l.s=(l.s||0)+7*m;if(o.k==='gem')l.c=(l.c||0)+3*m;if(o.k==='bot'){l.s=(l.s||0)+30*m;l.p=(l.p||0)+10*m}
+  if(o.k==='tank'){l.p=(l.p||0)+15*m;queue.push({d:o.d,P:5*curP.hard,t:.35,mult:h.mult,c:'#ffd84a'});busy++}}
+ gain(l);G.n++;dirty=true;sBoom(R);rumble(80+R*7,R/70);shake=Math.max(shake,Math.min(5,R*(mode==='fly'?.05:.09)));
+ if(R>30)flash(Math.min(.75,R/110));pop(h.d,l);uiT=9;if(integrity()<=0)destroyed()}
+function flash(o){const f=$('flash');if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;f.style.transition='none';f.style.opacity=o;f.offsetWidth;f.style.transition='opacity .9s';f.style.opacity=0}
+function pop(d,l){if($('pops').childElementCount>9)return;const p=(d.isVector3?d.clone().multiplyScalar(ground(d)+4):d.p).project(cam);if(p.z>1||Math.abs(p.x)>1.1)return;const e=document.createElement('div');e.className='pop';e.innerHTML=Object.keys(l).filter(k=>l[k]>=1).map(k=>`<span class="r">${icon(k)}+${fmt(l[k])}</span>`).join('');
+ e.style.left=clamp((p.x+1)*50,14,86)+'%';e.style.top=clamp((1-p.y)*50,24,90)+'%';$('pops').append(e);setTimeout(()=>e.remove(),1700)}
+function destroyed(){won=true;planet.visible=clouds.visible=target.visible=false;for(const k in pm)pm[k].visible=false;queue.length=0;for(const a of actors)free(a.m);actors.length=0;for(const f of falling)free(f.m);falling.length=0;busy=0;if(fl)land(true);
+ for(let i=0;i<260;i++){const d=new V3().randomDirection(),r=Math.random();puff(solid,{p:d.clone().multiplyScalar(30+r*65),v:d.clone().multiplyScalar(18+Math.random()*50),s:4+Math.random()*13,life:7+Math.random()*5,g:.001,free:true,c:[curP.col[2],curP.col[0],'#5a4038','#c43a18','#ff8a1e'][i%5]});
+  puff(fire,{p:d.clone().multiplyScalar(20+r*50),v:new V3().randomDirection().multiplyScalar(110*Math.random()),s:8+Math.random()*24,life:1+Math.random()*2.4,c:['#fff','#ffe27a','#ff8a1e','#ff5a1f'][i%4]})}
+ for(let i=0;i<3;i++){const r=rings[i];r.t=-i*.12;r.r=420-i*60;r.m.visible=true;r.t=0;r.m.position.set(0,0,0);r.m.quaternion.setFromEuler(new T.Euler(1.2+i*.4,i,0))}
+ flash(1);shake=7;for(let i=0;i<5;i++)setTimeout(()=>sBoom(90-i*12),i*260);
+ const m=curP.loot,b={s:4000*m,p:2500*m,c:300*m,u:80*m,a:10*m,[curP.mat]:150};gain(b);G.sel=G.inv[G.sel]?G.sel:TNT;save();ui();
+ rumble(1400,1);setTimeout(()=>{winCard(b);card=true;ui();$('next').focus()},3600)}
+function winCard(b){const nx=PLANETS[(G.pi+1)%PLANETS.length];$('wt').textContent=curP.n+' is gone';$('wp').textContent=`It took ${G.n} explosion${G.n===1?'':'s'}. Fly your spaceship through the debris to ${nx.n}, where you can mine ${RES[nx.mat][0].toLowerCase()}. Scoop up loot on the way, or upgrade first in the Ships tab.`;$('wc').innerHTML=b?costs(b):''}
+const setPlanet=()=>{curP=PLANETS[G.pi%PLANETS.length];const lap=Math.floor(G.pi/PLANETS.length);let s=null;if(G.dig){try{const a=atob(G.dig);if(a.length===VN){s=new Uint8Array(VN);for(let i=0;i<VN;i++)s[i]=a.charCodeAt(i)}}catch(e){}}
+ makePlanet(G.pi,s);if(lap)curP={...curP,n:curP.n+' '+(lap+1),hard:curP.hard*8**lap,loot:curP.loot*5**lap}};
+$('next').onclick=()=>launch();
+function launch(){if(!won||!card||mode==='space')return;mode='space';for(const k in held)held[k]=0;$('app').classList.add('fly');$('drop').textContent='Fire';$('land').textContent='Skip';noteT=0;
+ Space.start({eq:G.eq,paint:G.paint,from:curP,to:PLANETS[(G.pi+1)%PLANETS.length],on(e,k,n,p){
+  if(e==='shoot')tone(900,240,.09,.05,'square');if(e==='rock')sBoom(12);if(e==='hurt'){sBoom(30);flash(.35);rumble(350,.9)}
+  if(e==='loot'){tone(620,1150,.1,.1);pop({p:p.clone()},{[k]:n})}
+  if(e==='arrive'||e==='wreck')setTimeout(()=>arrive(e==='wreck'),e==='wreck'?700:0);uiT=9}});resize();ui();tone(60,420,1.8,.16,'sawtooth')}
+function arrive(wreck){if(mode!=='space')return;const l=Space.st.got;Space.stop();for(const k in l)l[k]*=wreck?.5:1;gain(l);const t=Object.keys(l).filter(k=>l[k]>=1).map(k=>fmt(l[k])+' '+RES[k][0].toLowerCase()).join(', ');
+ mode='shop';card=won=false;for(const k in held)held[k]=0;$('app').classList.remove('fly');$('drop').textContent='Drop';$('land').textContent='Land';G.pi++;G.n=0;G.dig='';setPlanet();tab='drop';orbit.dist=330;cp.copy(orbit.dir).multiplyScalar(900);flash(.6);
+ note((wreck?'Crash landing! Half the cargo survived':'Welcome to '+curP.n)+(t?': '+t:''));resize();save();ui()}
+
+// ---------- flying
+const held={};let planeM=null,camUp=new V3(0,1,0);
+function takeoff(){fixLoad();if(won||!planeOk()||!ln(load))return;mode='fly';fl={load:{...load},d:camDir().clone(),alt:30,t:0,bank:0,cur:null,end:0,g0:{...G.res}};for(const k in fl.load){G.inv[k]-=fl.load[k];if(!fl.load[k])delete fl.load[k]}
+ fl.cur=Object.keys(fl.load)[0];fl.f=new V3(0,1,0).cross(fl.d);if(fl.f.lengthSq()<.01)fl.f.set(1,0,0);fl.f.normalize();
+ planeM=planeModel(G.eq,G.paint);scene.add(planeM);$('app').classList.add('fly');camUp.copy(fl.d);combo=0;resize();ui();tone(90,240,1.2,.12,'sawtooth')}
+function land(q){for(const k in fl.load)G.inv[k]=(G.inv[k]||0)+fl.load[k];const g={};for(const k in fl.g0)if(G.res[k]-fl.g0[k]>=1)g[k]=G.res[k]-fl.g0[k];
+ orbit.dir.copy(fl.d);free(planeM);planeM=null;fl=null;mode='shop';for(const k in held)held[k]=0;$('app').classList.remove('fly');load=null;manual=false;target.visible=false;if(!q){tab='plane';note(Object.keys(g).length?'Flight brought home '+Object.keys(g).map(k=>fmt(g[k])+' '+RES[k][0].toLowerCase()).join(', '):'Landed safely')}resize();save();ui()}
+const GRAV=42;
+function fallSim(p,v){p=p.clone();v=v.clone();for(let i=0;i<160;i++){v.addScaledVector(p,-GRAV*.04/p.length());p.addScaledVector(v,.04);const d=p.clone().normalize();if(p.length()<=ground(d))return d}return p.normalize()}
+const planePos=()=>fl.d.clone().multiplyScalar(R0+fl.alt);
+function dropFly(){if(!fl||won||!fl.cur||!fl.load[fl.cur]||fl.t-(fl.last??-1)<.16)return;fl.last=fl.t;release(fl.cur,planePos().addScaledVector(fl.d,-2.5),fl.f.clone().multiplyScalar(eq('eng').speed),true,fl.f.clone());if(!--fl.load[fl.cur]){delete fl.load[fl.cur];fl.cur=Object.keys(fl.load)[0]||null}ui()}
+const steerX=()=>clamp((held.r?1:0)-(held.l?1:0)+axis.x,-1,1),steerY=()=>clamp((held.u?1:0)-(held.d?1:0)+axis.y,-1,1);
+function stepFly(dt){fl.t+=dt;const sp=eq('eng').speed,tr=eq('wing').turn,x=steerX(),y=steerY();
+ fl.bank=lerp(fl.bank,x,1-Math.exp(-6*dt));fl.alt=clamp(fl.alt+y*24*dt,16,60);fl.f.applyAxisAngle(fl.d,-fl.bank*tr*.75*dt);
+ const ax=fl.d.clone().cross(fl.f).normalize(),a=sp*dt/(R0+fl.alt);fl.d.applyAxisAngle(ax,a).normalize();fl.f.applyAxisAngle(ax,a).projectOnPlane(fl.d).normalize();
+ const p=planePos(),rt=fl.f.clone().cross(fl.d);planeM.position.copy(p);planeM.matrixAutoUpdate=true;
+ M.makeBasis(fl.d.clone().cross(fl.f),fl.d,fl.f);planeM.quaternion.setFromRotationMatrix(M);planeM.rotateZ(fl.bank*.7);planeM.rotateX(-y*.2);for(const s of planeM.spin)s.rotation.z+=dt*26;
+ if(held.drop||padFire)dropFly();
+ if(fl.cur){const s=stats(parse(fl.cur));aim(fallSim(p,fl.f.clone().multiplyScalar(sp)),clamp(s.R/Math.cbrt(curP.hard),3,20))}else target.visible=false;
+ for(const b of balloons)if(!b.t&&b.g.position.distanceTo(p)<8){b.t=25;const m=curP.loot*(1+lift()*.06),l={s:40*m,p:25*m};if(m>2)l.c=2*m;gain(l);tone(500,900,.12,.15);tone(900,1500,.16,.15,'triangle',.1);pop({p:p.clone()},l);ui()}
+ if(!fl.cur&&!busy){fl.end+=dt;if(fl.end>1.6)return land()}}
+
+// ---------- camera and input
+const orbit={dir:new V3(.3,.35,1).normalize(),dist:330,vx:0,vy:0};const camDir=()=>orbit.dir;const ptr=new Map();let moved=0,pinch=0,hover=null,spinY=.6,pDown=false,lastDrag=0;
+function turn(dx,dy){const r=new V3(0,1,0).cross(orbit.dir).normalize();orbit.dir.applyAxisAngle(new V3(0,1,0),-dx);const n=orbit.dir.clone().applyAxisAngle(r,-dy);if(Math.abs(n.y)<.96)orbit.dir.copy(n);orbit.dir.normalize()}
+const ray=new T.Raycaster();
+function pick(e){const b=canvas.getBoundingClientRect();return pickAt((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2)}
+function pickAt(x,y){ray.setFromCamera({x,y},cam);const p=ray.ray.origin.clone(),d=ray.ray.direction,m=-p.dot(d);p.addScaledVector(d,Math.max(0,m-125));
+ for(let i=0;i<260;i++){p.addScaledVector(d,.8);const l=p.length();if(l<118&&l<=ground(p.clone().divideScalar(l)))return p.normalize()}return null}
+canvas.onpointerdown=e=>{audio();ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size===1)moved=0;else moved=99;pinch=0;canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{const o=ptr.get(e.pointerId);if(!o){if(mode==='shop'&&tab==='drop')hover=pick(e);return}const dx=e.clientX-o[0],dy=e.clientY-o[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.hypot(dx,dy);
+ if(ptr.size===2){const[a,b]=[...ptr.values()],D=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)orbit.dist=clamp(orbit.dist*pinch/D,190,520);pinch=D;return}
+ if(mode==='shop'){if(tab==='drop'){if(moved>6){const k=orbit.dist/75000*1.0+.001;turn(dx*k,dy*k);lastDrag=performance.now()}}else spinY+=dx*.01}};
+canvas.onpointerup=e=>{ptr.delete(e.pointerId);if(moved<=6&&mode==='shop'&&tab==='drop'){const d=pick(e);if(d)throwAt(d)}};
+canvas.onpointercancel=e=>ptr.delete(e.pointerId);canvas.onpointerleave=()=>hover=null;
+canvas.addEventListener('wheel',e=>{e.preventDefault();orbit.dist=clamp(orbit.dist*(1+e.deltaY*.001),190,520)},{passive:false});
+function throwAt(d){if(won)return;const k=G.sel;if(!(G.inv[k]>0))return note(keys().length?'Pick a bomb from the list first':'Out of bombs. Build more in the Bombs tab');
+ if(CASE[parse(k).c].w>HAND)return note('Too heavy to throw by hand. Load it on an airplane');
+ G.inv[k]--;const p=d.clone().multiplyScalar(ground(d)+55);release(k,p,d.clone().multiplyScalar(-18),false);if(!G.inv[k]){const n=keys().find(q=>CASE[parse(q).c].w<=HAND);if(n)G.sel=n}ui()}
+const KM={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',Space:'drop'};
+addEventListener('keydown',e=>{if(mode==='shop')return;const k=KM[e.code];if(k){e.preventDefault();if(k==='drop'&&!e.repeat)dropFly();held[k]=1}if(mode==='space')return;if(e.code==='Escape')land();else if(/^Digit[1-9]$/.test(e.code)){const q=Object.keys(fl.load)[+e.code[5]-1];if(q){fl.cur=q;ui()}}});
+addEventListener('keyup',e=>{const k=KM[e.code];if(k)held[k]=0});addEventListener('blur',()=>{for(const k in held)held[k]=0});
+const hold=(el,k)=>{el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);held[k]=1;if(k==='drop')dropFly()};el.onpointerup=el.onpointercancel=()=>held[k]=0;el.oncontextmenu=e=>e.preventDefault()};
+$('pad').innerHTML=[['u','Climb','M12 4l9 14H3z',2,1],['l','Turn left','M4 12L18 3v18z',1,2],['d','Descend','M12 20L3 6h18z',2,2],['r','Turn right','M20 12L6 3v18z',3,2]].map(([k,n,p,c,r])=>`<button data-k="${k}" aria-label="${n}" style="grid-column:${c};grid-row:${r}"><svg viewBox="0 0 24 24"><path fill="#fff" d="${p}"/></svg></button>`).join('');
+document.querySelectorAll('#pad button').forEach(b=>hold(b,b.dataset.k));hold($('drop'),'drop');$('land').onclick=()=>mode==='space'?arrive(false):fl&&land();
+$('bay').onclick=e=>{const b=e.target.closest('button');if(b&&fl){fl.cur=b.dataset.b;b.blur();ui()}};
+
+// ---------- interface
+let noteT=0,uiT=0;function note(t){noteT=performance.now()+4200;$('tip').textContent=t;$('tip').hidden=false}
+function goal(){const r=G.res;if(mode==='space')return Space.st.t>9?'':usePad?'Left stick steers, A or RT fires. Dodge or blast rocks, grab the glowing loot':'Steer around rocks or blast them. Grab the glowing loot';if(won)return'';if(mode==='fly')return fl.cur?(fl.t>8?'':usePad?'Left stick steers, A drops, LB and RB switch bombs, B lands':matchMedia('(pointer:coarse)').matches?'Drop when the yellow ring is on target. Fly into balloons for supplies':'Arrows steer, Space drops on the yellow ring. Fly into balloons for supplies'):'Bomb bay empty. Heading home';
+ if(tab!=='drop')return'';if(usePad&&G.n<4)return'Left stick aims, A drops, LB and RB change tabs';if(G.n===0)return'Tap the planet to drop a bomb';if(!keys().length)return'Collect the loot, then build more in the Bombs tab';
+ if(!planeOk())return'Save up scrap for your first airplane in the Planes tab';if(r.goo>=3&&!keys().some(k=>parse(k).x)&&G.pi===0&&G.n<60)return'You have goo! Try a special like the Mega duck in the Bombs tab';if(r.c<20&&G.eq.body<2)return'Bomb the same hole again: crystal is buried deeper down';if(r.u<5&&G.eq.body<3)return'Uranium glows orange, deep in the mantle';return'Drag to spin the planet, tap to drop'}
+let html='',pend=false;
+function ui(){ // free TNT so nobody ever gets stuck
+ if(!busy&&!fl&&!won&&!usable()&&!can(stats(parse(TNT)).cost)){G.inv[TNT]=(G.inv[TNT]||0)+1;G.sel=TNT;note('You found a spare stack of TNT')}
+ $('res').innerHTML=Object.keys(RES).filter(k=>k==='s'||k==='p'||G.res[k]>0).map(k=>`<span class="r" title="${RES[k][0]}">${icon(k)}${fmt(G.res[k])}</span>`).join('');
+ $('pname').textContent=curP.n;const h=won?0:integrity()*100;$('bar').firstChild.style.width=h+'%';$('phealth').textContent=won?'Destroyed':(h>99.99?'100':h>=99?h.toFixed(2):h.toFixed(1))+'% of the planet left';
+ $('win').classList.toggle('show',won&&card&&mode==='shop'&&tab!=='ship');
+ if(mode==='space'){const q=Space.st;$('pname').textContent='To '+q.to.n;$('bar').firstChild.style.width=Space.progress()*100+'%';$('phealth').textContent=`Shield ${Math.max(0,q.shield)} of ${q.max}`}
+ $('mute').innerHTML=`<svg viewBox="0 0 24 24" fill="#fff"><path d="M3 9h4l6-5v16l-6-5H3z"/><path fill="none" stroke="#fff" stroke-width="2" d="${G.mute?'M16 9l6 6m0-6l-6 6':'M16 8q4 4 0 8m3-11q6 7 0 14'}"/></svg>`;
+ if(performance.now()>noteT){const t=goal();$('tip').textContent=t;$('tip').hidden=!t}
+ if(mode==='space'){$('bay').innerHTML='';return}
+ if(fl){$('bay').innerHTML=Object.keys(fl.load).map(k=>`<button data-b="${k}" class="${k===fl.cur?'on':''}">${esc(nameOf(k))} x${fl.load[k]}</button>`).join('');return}
+ if(pDown){pend=true;return}
+ document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+ const n=tab==='drop'?vDrop():tab==='bomb'?vBomb():tab==='ship'?vShip():vPlane();if(n!==html){const f=document.activeElement,id=f&&$('body').contains(f)?f.id:'',sc=$('body').scrollTop;$('body').innerHTML=html=n;$('body').scrollTop=sc;if(id&&$(id))$(id).focus({preventScroll:true})}}
+const stat=(n,v,max,t)=>`<div class="stat"><span>${n}</span><i><u style="width:${clamp(Math.sqrt(v/max)*100,2,100)}%"></u></i><span>${t}</span></div>`;
+const bombStats=s=>stat('Blast',s.P,2400,'x'+fmt(s.P))+stat('Width',s.R,94,Math.round(s.R*2)+' m')+stat('Depth',s.D,66,Math.round(s.D)+' m')+stat('Weight',s.w,60,s.w+' t');
+function vDrop(){const k=keys();return`<h2>Your bombs</h2>`+(k.length?k.map((q,i)=>{const b=parse(q),s=stats(b),hv=s.w>HAND;return`<button class="opt ${q===G.sel?'on':''} ${hv?'no':''}" id="i${i}" data-a="sel" data-v="${q}"><b>${esc(nameOf(q))}</b><small>${hv?'Needs an airplane':'Blast x'+fmt(s.P)}</small><span class="cost big">${G.inv[q]}</span></button>`}).join(''):'<p>The crate is empty.</p>')
+ +(can(stats(parse(TNT)).cost)?`<button class="go" id="quick" data-a="quick" style="width:100%;margin-top:6px">Build a TNT for <span class="costs" style="display:inline-flex">${costs(stats(parse(TNT)).cost)}</span></button>`:'')
+ +(planeOk()&&k.length?`<button class="go" id="tk" data-a="tab" data-v="plane" style="width:100%;margin-top:12px">Load up an airplane</button>`:'')
+ +`<h3>What’s underground</h3><p>Every blast shakes loose resources. Deeper layers hold the good stuff, and planes earn 50% more than throwing by hand.</p>`
+ +[[curP.mat,RES[curP.mat][0]+', only on this planet','Surface'],['s','Scrap and powder','Surface'],['c','Crystal','8 m down'],['u','Uranium','25 m down'],['a','Antimatter','55 m down']].map(([r,n,d])=>`<div class="stat" style="grid-template-columns:20px minmax(0,1fr) auto"><span class="r">${icon(r)}</span><span style="text-align:left">${n}</span><span>${d}</span></div>`).join('')
+ +`<h3>Controller</h3><p>${padText()}</p>`+`<button id="wipe" data-a="wipe">${wipe?'Really start over? Tap again to erase everything':'Start over from one TNT'}</button>`}
+let wipe=false;
+function vBomb(){const b=G.bd,s=stats(b),k=keyOf(b),C=CASE[b.c];const max=Math.min(999,...Object.keys(s.cost).map(r=>Math.floor(G.res[r]/s.cost[r])));
+ const o=(a,v,on,p,c)=>`<button class="opt ${on?'on':''}" id="${a}${v}" data-a="${a}" data-v="${v}"><b>${p.n}</b><small>${p.d}</small><span class="cost">${costs(c)}</span></button>`,per=c=>Object.fromEntries(Object.entries(c).map(([r,v])=>[r,Math.ceil(v*C.units)]));
+ return`<h2>Bomb workshop</h2><label for="bname">Name</label><input id="bname" maxlength="28" value="${esc(nameOf(k))}" autocomplete="off">${bombStats(s)}
+ <h3>Cost</h3><div class="costs">${costs(s.cost,true)}</div><div class="row"><button class="go" id="b1" data-a="build" data-v="1" ${max<1?'disabled':''}>Build 1</button><button class="go" id="b5" data-a="build" data-v="5" ${max<5?'disabled':''}>Build 5</button><button class="go" id="bm" data-a="build" data-v="${max}" ${max<1?'disabled':''}>Max${max>0?' ('+max+')':''}</button></div><p>You have ${G.inv[k]||0} of these.</p>
+ <h3>Casing</h3>${CASE.map((c,i)=>o('case',i,b.c===i,c,c.cost)).join('')}<h3>Explosive</h3>${FILL.map((c,i)=>o('fill',i,b.f===i,c,per(c.cost))).join('')}
+ <h3>Shell material</h3>${MAT.map((c,i)=>o('mat',i,b.h===i,c,per(c.cost))).join('')}<h3>Special</h3>${SPEC.map((c,i)=>o('spec',i,b.x===i,c,per(c.cost))).join('')}
+ <h3>Gadgets (${b.m.length} of ${C.slots})</h3>${C.slots?Object.keys(MOD).map(m=>o('mod',m,b.m.includes(m),MOD[m],per(MOD[m].cost))).join(''):'<p>A TNT bundle has no room for gadgets. Pick a bigger casing.</p>'}`}
+function vPlane(){fixLoad();const ok=planeOk(),L=lift(),w=lw(load),n=ln(load);
+ let h=`<h2>Airplane hangar</h2>`;
+ if(ok){h+=stat('Speed',eq('eng').speed,60,eq('eng').speed+'')+stat('Turning',eq('wing').turn,2.2,eq('wing').turn+'')+stat('Load',w,Math.max(L,1),w+'/'+L+' t')+stat('Bombs',n,eq('bay').cap,n+'/'+eq('bay').cap)
+  +`<div class="row"><button class="go" id="off" data-a="off" ${n?'':'disabled'} style="font-size:19px">${n?'Take off':'No bombs loaded'}</button></div><h3>Bombs on board</h3>`
+  +(keys().map((k,i)=>`<div class="step"><b>${esc(nameOf(k))} ${load[k]||0}/${G.inv[k]}</b><button id="lm${i}" data-a="less" data-v="${k}" aria-label="Load one less">−</button><button id="lp${i}" data-a="more" data-v="${k}" aria-label="Load one more">+</button></div>`).join('')||'<p>Build some bombs first.</p>')}
+ else h+=`<p>Build a body, wings, an engine and a bomb bay to get airborne. You keep every part you build and can swap them any time.</p>`;
+ h+=partList(PART);
+ return h+paints()}
+function partList(P){let h='';for(const k in P)h+=`<h3>${P[k].n}</h3>`+P[k].list.map((p,i)=>{const own=G.own[k].includes(i);return`<button class="opt ${G.eq[k]===i?'on':''} ${!own&&!can(p.cost)?'no':''}" id="${k}${i}" data-a="part" data-k="${k}" data-v="${i}"><b>${p.n}</b><small>${[p.speed&&'Speed '+p.speed,p.turn&&'Turning '+p.turn,p.lift&&'Lifts '+p.lift+' t',p.cap&&'Holds '+p.cap+' bombs',p.shield&&'Shield '+p.shield,p.v&&'Speed '+p.v,p.shots&&'Power '+p.dmg*p.shots,p.reach&&'Reach '+p.reach+' m'].filter(Boolean).join(', ')}</small><span class="cost">${own?(G.eq[k]===i?'Fitted':'Fit'):costs(p.cost,true)}</span></button>`}).join('');
+ return h}
+const paints=()=>`<h3>Paint</h3><div class="sw">${PAINT.map((c,i)=>`<button id="pt${i}" data-a="paint" data-v="${c}" class="${c===G.paint?'on':''}" style="background:${c}" aria-label="Paint ${i+1}"></button>`).join('')}</div>`;
+function vShip(){const q=k=>SHIP[k].list[G.eq[k]];return`<h2>Spaceship dock</h2>`+stat('Shield',q('hull').shield,14,q('hull').shield)+stat('Speed',q('thr').v,165,q('thr').v)+stat('Power',q('gun').dmg*q('gun').shots,9,q('gun').dmg*q('gun').shots)+stat('Scoop',q('mag').reach,24,q('mag').reach+' m')
+ +(won&&card?`<div class="row"><button class="go" id="lift" data-a="launch" style="font-size:19px">Launch to ${PLANETS[(G.pi+1)%PLANETS.length].n}</button></div>`:`<p style="margin-top:10px">Destroy ${esc(curP.n)} completely, then fly this ship to the next planet. The debris field is full of loot.</p>`)+partList(SHIP)+paints()}
+let shown='';function preview(){const k=tab==='bomb'?'b'+keyOf(G.bd):tab+JSON.stringify(G.eq)+G.paint;if(k===shown)return;shown=k;spinY=.6;while(holder.children.length)free(holder.children[0]);
+ const m=tab==='bomb'?bombModel(G.bd):tab==='ship'?shipModel(G.eq,G.paint):planeModel(G.eq,G.paint);m.scale.setScalar(tab==='bomb'?1.35:tab==='ship'?[1.5,1.15,1.05,.95][G.eq.hull]:.95-(G.eq.wing===4?.35:0));if(tab==='bomb')m.rotation.x=-.25;holder.add(m);holder.m=m}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.tab;$('body').scrollTop=0;target.visible=false;ui()}};
+$('body').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const{a,v,k}=b.dataset;
+ if(a!=='wipe')wipe=false;
+ if(a==='sel')G.sel=v;if(a==='tab'){tab=v;$('body').scrollTop=0}
+ if(a==='quick'){pay(stats(parse(TNT)).cost);G.inv[TNT]=(G.inv[TNT]||0)+1;G.sel=TNT;tone(300,600,.12,.12)}
+ if(a==='case'){G.bd.c=+v;G.bd.m=G.bd.m.slice(0,CASE[v].slots)}if(a==='fill')G.bd.f=+v;if(a==='mat')G.bd.h=+v;if(a==='spec')G.bd.x=+v;
+ if(a==='mod'){const i=G.bd.m.indexOf(v);if(i>=0)G.bd.m.splice(i,1);else{if(G.bd.m.length>=CASE[G.bd.c].slots)G.bd.m.shift();G.bd.m.push(v)}}
+ if(a==='build'){const q=keyOf(G.bd),c=stats(G.bd).cost;if(+v>0&&can(c,+v)){pay(c,+v);G.inv[q]=(G.inv[q]||0)+ +v;if(CASE[G.bd.c].w<=HAND)G.sel=q;tone(260,520,.12,.14);tone(520,780,.12,.12,'triangle',.1);note(`Built ${v} ${nameOf(q)}`)}}
+ if(a==='part'){const p=(PART[k]||SHIP[k]).list[v];if(!G.own[k].includes(+v)){if(!can(p.cost)){note('Need more: '+Object.keys(p.cost).filter(r=>G.res[r]<p.cost[r]).map(r=>fmt(Math.ceil(p.cost[r]-G.res[r]))+' '+RES[r][0].toLowerCase()).join(', '));return}pay(p.cost);G.own[k].push(+v);tone(200,800,.25,.14)}G.eq[k]=+v;manual=false}
+ if(a==='paint')G.paint=v;if(a==='less'&&load[v]){manual=true;load[v]--}
+ if(a==='more'&&(load[v]||0)<G.inv[v]){if(ln(load)>=eq('bay').cap)note('The bomb bay is full');else if(lw(load)+CASE[parse(v).c].w>lift())note('Too heavy to take off with that');else{manual=true;load[v]=(load[v]||0)+1}}
+ if(a==='wipe'){if(!wipe)wipe=true;else{wipe=false;G=fresh();load=null;won=card=false;setPlanet();note('Fresh start. Good luck')}}
+ dirty=true;if(a==='launch')return launch();if(a==='off')takeoff();else ui()});
+$('body').addEventListener('input',e=>{if(e.target.id==='bname'){const k=keyOf(G.bd),v=e.target.value.trim();if(v)G.names[k]=v;else delete G.names[k];dirty=true}});
+$('body').addEventListener('pointerdown',()=>pDown=true);for(const n of['pointerup','pointercancel'])addEventListener(n,()=>setTimeout(()=>{pDown=false;if(pend){pend=false;ui()}},60));
+$('mute').onclick=()=>{G.mute=!G.mute;dirty=true;ui()};
+addEventListener('pagehide',()=>save());document.addEventListener('visibilitychange',()=>document.hidden&&save());window.claude?.hot?.snapshot?.(()=>{save();return{}});
+
+// ---------- game controller
+let usePad=false,padName='',padBlocked=false,pPrev=[],repT=0,padIdx=0,padObj=null;
+function rumble(ms,k){if(!usePad||!padObj)return;try{const p=padObj.vibrationActuator?.playEffect?.('dual-rumble',{duration:Math.min(1500,ms),strongMagnitude:clamp(k,.1,1),weakMagnitude:clamp(k*.7,.1,1)});p?.catch?.(()=>{})}catch(e){}}
+function padText(){if(padBlocked)return'This window blocks game controllers. Try opening the game in its own browser tab.';return(padName?'Connected: '+esc(padName)+'. ':'Plug in or pair a controller, click the game once, then press any button. ')+'Left stick aims and steers, A or RT drops and fires, LB and RB change tabs or bombs, the D-pad moves through menus, A picks, B goes back or lands.'}
+addEventListener('gamepaddisconnected',()=>{padName='';padObj=null;padFire=false;axis.x=axis.y=0;pPrev=[];note('Controller disconnected');ui()});
+for(const n of['pointerdown','keydown'])addEventListener(n,e=>{if(e.isTrusted&&usePad){usePad=false;hover=null;$('app').classList.remove('pad')}},true);
+const inBody=()=>{const a=document.activeElement;return a&&a.tagName==='BUTTON'&&$('body').contains(a)?a:null};
+function navTo(dx,dy){const L=[...$('body').querySelectorAll('button:not(:disabled)')];if(!L.length)return;const cur=inBody();let best=null;
+ if(cur){const c=cur.getBoundingClientRect(),cx=c.left+c.width/2,cy=c.top+c.height/2;let bs=1e9;for(const e of L){if(e===cur)continue;const q=e.getBoundingClientRect(),x=q.left+q.width/2-cx,y=q.top+q.height/2-cy,m=dx?x*dx:y*dy,o=Math.abs(dx?y:x);if(m<5||(dx&&o>20))continue;const v=m+o*.3;if(v<bs){bs=v;best=e}}}
+ else best=L[clamp(padIdx,0,L.length-1)];
+ if(best){best.focus({preventScroll:true});best.scrollIntoView({block:'nearest'});const b=$('body');if(L.indexOf(best)===0)b.scrollTop=0;padIdx=L.indexOf(best)}}
+function setTab(d){const t=['drop','bomb','plane','ship'];tab=t[(t.indexOf(tab)+d+4)%4];document.activeElement?.blur?.();padIdx=0;$('body').scrollTop=0;target.visible=false;tone(500,600,.05,.06);ui();if(tab!=='drop')navTo(0,1)}
+function pollPad(dt){let ps;try{ps=navigator.getGamepads?[...navigator.getGamepads()]:[]}catch(e){padBlocked=true;return}
+ if(document.featurePolicy?.allowsFeature?.('gamepad')===false)padBlocked=true;
+ const live=ps.filter(p=>p&&p.connected),act=p=>p.buttons.some(b=>b.pressed)||p.axes.slice(0,4).some(a=>Math.abs(a)>.5),p=live.find(q=>q.index===padObj?.index&&act(q))||live.find(act)||live.find(q=>q.index===padObj?.index);padFire=false;axis.x=axis.y=0;if(!p)return;
+ if(act(p)&&!usePad){usePad=true;$('app').classList.add('pad');if(!padName){padName=(p.id||'controller').replace(/\(.*$/,'').trim()||'controller';note('Controller connected')}ui()}
+ if(padObj?.index!==p.index)pPrev=[];padObj=p;const now=p.buttons.map(b=>b.pressed||b.value>.4),hit_=i=>now[i]&&!pPrev[i],dz=v=>Math.abs(v||0)<.18?0:Math.sign(v)*(Math.abs(v)-.18)/.82;
+ const x=dz(p.axes[0]),y=dz(p.axes[1]),x2=dz(p.axes[2]),y2=dz(p.axes[3]),dx=(now[15]?1:0)-(now[14]?1:0),dy=(now[13]?1:0)-(now[12]?1:0);
+ if(!usePad){pPrev=now;return}
+ if(mode!=='shop'){axis.x=clamp(x+dx,-1,1);axis.y=clamp(-y-dy,-1,1);padFire=(now[0]&&pPrev[0]!=='held')||now[7];
+  if(mode==='fly'&&fl){const k=Object.keys(fl.load),i=k.indexOf(fl.cur);if(k.length&&(hit_(4)||hit_(5))){fl.cur=k[(i+(now[5]?1:-1)+k.length)%k.length];ui()}if(hit_(1))land()}
+  else if(mode==='space'&&hit_(9))arrive(false)}
+ else{if(hit_(4))setTab(-1);if(hit_(5))setTab(1);
+  if(won&&card&&tab!=='ship'){if(hit_(0)||hit_(9))launch()}
+  else{const menu=tab!=='drop',nx=dx||(menu&&Math.abs(x)>.6?Math.sign(x):0),ny=dy||(menu&&Math.abs(y)>.6?Math.sign(y):0);
+   if(nx||ny){repT-=dt;if(repT<=0){repT=repT<-90?.38:.13;navTo(ny?0:nx,ny)}}else repT=-99;
+   if(!menu&&!won){if(x||y||x2){turn(-(x+x2)*dt*1.5,y*dt*1.3);lastDrag=performance.now();if((x||y)&&inBody())document.activeElement.blur()}orbit.dist=clamp(orbit.dist*(1+y2*dt),190,520);hover=pickAt(0,0)}
+   else{spinY+=x2*dt*4;if(y2)$('body').scrollTop+=y2*dt*900}
+   if(hit_(1)){if(inBody()&&!menu)document.activeElement.blur();else if(menu){tab='ship';setTab(1)}}
+   const f=inBody();if(hit_(0)&&f)f.click();else if(!menu&&!won&&(hit_(7)||hit_(0))){const d=pickAt(0,0);if(d)throwAt(d)}}}
+ pPrev=now;if(mode!==pollPad.m){pollPad.m=mode;if(now[0])pPrev[0]='held'}else if(pPrev[0]&&pollPad.h)pPrev[0]='held';pollPad.h=pPrev[0]==='held'}
+// ---------- main loop
+function resize(){const w=$('stage').clientWidth,h=$('stage').clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+const stageRO=new ResizeObserver(resize);stageRO.observe($('stage'));
+const look=new V3(),cp=new V3(0,0,330);let last=performance.now(),saveT=0;
+function step(dt){
+ if(comboT>0)comboT-=dt;wide=Math.max(0,wide-dt);
+ for(let i=queue.length-1;i>=0;i--){const q=queue[i];if(!q)continue;q.t-=dt;if(q.t<=0){queue.splice(i,1);hit(q)}}
+ for(let i=falling.length-1;i>=0;i--){const f=falling[i];if(!f)continue;const p=f.m.position;f.v.addScaledVector(p,-GRAV*dt/p.length());p.addScaledVector(f.v,dt);f.m.lookAt(p.clone().add(f.v));const d=p.clone().normalize();if(p.length()<=ground(d)){free(f.m);falling.splice(i,1);busy--;detonate(f,d)}}
+ for(let i=actors.length-1;i>=0;i--){const a=actors[i];a.t+=dt;if(a.t>=a.life){free(a.m);actors.splice(i,1)}else a.fn(a.t,a.m)}
+ if(fl)stepFly(dt);stepFx(dt);
+ for(const b of balloons){b.t=Math.max(0,b.t-dt);b.g.visible=!!fl&&!b.t;b.g.position.copy(b.d).multiplyScalar(R0+31);b.g.quaternion.setFromUnitVectors(UP,b.d)}}
+function camera(dt){const ease=k=>1-Math.exp(-k*dt);let want,at,up;const f=cam.aspect<1?1/Math.max(.55,cam.aspect):1;
+ if(mode==='shop'){if(tab==='drop'&&!busy&&!hover&&!ptr.size&&performance.now()-lastDrag>4000)turn(-dt*.03,0);
+  want=orbit.dir.clone().multiplyScalar(orbit.dist*Math.min(f,1.45));at=new V3(0,-orbit.dist*.02,0);up=new V3(0,1,0)}
+ else if(wide>0){want=wideD.clone().multiplyScalar(300*Math.min(f,1.4)).addScaledVector(fl.f,-90);at=wideD.clone().multiplyScalar(70);up=fl.f}
+ else{const p=planePos();want=p.clone().addScaledVector(fl.f,-17*Math.min(f,1.3)).addScaledVector(fl.d,11);at=p.addScaledVector(fl.f,15).addScaledVector(fl.d,-9);up=fl.d}
+ const k=mode==='fly'&&!wide?ease(6):ease(5);cp.lerp(want,k);look.lerp(at,mode==='fly'&&!wide?ease(9):k);camUp.lerp(up,ease(5)).normalize();
+ cam.position.copy(cp);cam.up.copy(camUp);cam.lookAt(look);shake*=Math.exp(-4*dt);if(shake>.02&&!matchMedia('(prefers-reduced-motion:reduce)').matches)cam.position.addScaledVector(new V3().randomDirection(),shake);
+ sun.target.position.set(0,0,0);sun.position.copy(cam.position).normalize().multiplyScalar(2).add(new V3(1,.9,0).applyQuaternion(cam.quaternion)).multiplyScalar(100)}
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;pollPad(dt);
+ if(mode==='space'){Space.step(dt,steerX(),steerY(),held.drop||padFire);if((uiT+=dt)>.25){uiT=0;ui()}if(mode==='space'){Space.camera(cam,dt);renderer.render(Space.scene,cam);return}}
+ step(dt);
+ if((uiT+=dt)>.5){uiT=0;ui()}if((saveT+=dt)>6){saveT=0;if(dirty)save()}
+ if(mode==='shop'&&tab!=='drop'&&!busy&&(!won||(card&&tab==='ship'))){preview();spinY+=ptr.size?0:dt*.5;holder.rotation.y=spinY;for(const s of holder.m.spin||[])s.rotation.z+=dt*12;
+  const z=cam.aspect<1.1?1.1/cam.aspect:1;cam.position.set(0,3.4*z,11.5*z);cam.up.set(0,1,0);cam.lookAt(0,-.4,0);renderer.render(shop,cam);return}
+ camera(dt);if(mode==='shop'){if(hover&&tab==='drop'&&!ptr.size&&!won&&G.inv[G.sel]>0)aim(hover,clamp(stats(parse(G.sel)).R/Math.cbrt(curP.hard),3,60));else target.visible=false}
+ scene.background.lerp(tc.set(fl&&!wide?curP.sky:'#260812'),1-Math.exp(-3*dt));stars.visible=!fl||wide>0;
+ renderer.render(scene,cam)}
+setPlanet();if(G.space){won=card=true;planet.visible=clouds.visible=false;for(const k in pm)pm[k].visible=false;winCard()}
+resize();ui();requestAnimationFrame(frame);
+window.game={get mode(){return mode},get card(){return card},get G(){return G},get fl(){return fl},get busy(){return busy},ui,step,throwAt,takeoff,dropFly,integrity,stats,parse,tab:t=>{tab=t;ui()}};
+}
