@@ -88,7 +88,7 @@ function destroyed(){won=true;planet.visible=clouds.visible=target.visible=false
  flash(1);shake=7;for(let i=0;i<5;i++)setTimeout(()=>sBoom(90-i*12),i*260);
  const m=curP.loot,b={s:4000*m,p:2500*m,c:300*m,u:80*m,a:10*m,[curP.mat]:150};gain(b);G.sel=G.inv[G.sel]?G.sel:TNT;save();ui();
  rumble(1400,1);setTimeout(()=>{winCard(b);card=true;ui();$('next').focus()},3600)}
-function winCard(b){const nx=planetOf(G.pi+1);$('wt').textContent=curP.n+' is gone';$('wp').textContent=`It took ${G.n} explosion${G.n===1?'':'s'}. Fly your spaceship through the debris to ${nx.n}, where you can mine ${RES[nx.mat][0].toLowerCase()}. Scoop up loot on the way, or upgrade first in the Ships tab.`;$('wc').innerHTML=b?costs(b):''}
+function winCard(b){const nx=planetOf(G.pi+1);$('wt').textContent=curP.n+' is gone';$('wp').textContent=`It took ${G.n} explosion${G.n===1?'':'s'}. Fly your spaceship through the debris to ${nx.n}, where you can mine ${RES[nx.mat][0].toLowerCase()}. Your bombs and inventions stay behind, so you will start there with one TNT. Resources and planes come with you.`;$('wc').innerHTML=b?costs(b):''}
 const setPlanet=()=>{curP=planetOf(G.pi);let s=null;if(G.dig){try{const a=atob(G.dig);if(a.length===VN){s=new Uint8Array(VN);for(let i=0;i<VN;i++)s[i]=a.charCodeAt(i)}}catch(e){}}
  makePlanet(G.pi,s);};
 $('next').onclick=()=>launch();
@@ -98,7 +98,7 @@ function launch(){if(!won||!card||mode==='space')return;mode='space';for(const k
   if(e==='loot'){tone(620,1150,.1,.1);pop({p:p.clone()},{[k]:n})}
   if(e==='arrive'||e==='wreck')setTimeout(()=>arrive(e==='wreck'),e==='wreck'?700:0);uiT=9}});resize();ui();tone(60,420,1.8,.16,'sawtooth')}
 function arrive(wreck){if(mode!=='space')return;const l=Space.st.got;Space.stop();for(const k in l)l[k]*=wreck?.5:1;gain(l);const t=Object.keys(l).filter(k=>l[k]>=1).map(k=>fmt(l[k])+' '+RES[k][0].toLowerCase()).join(', ');
- mode='shop';card=won=false;for(const k in held)held[k]=0;$('app').classList.remove('fly');$('drop').textContent='Drop';$('land').textContent='Land';G.pi++;G.n=0;G.drops=0;G.made[G.pi]=G.made[G.pi]||1;fresh_.add(100+G.pi*100);G.dig='';setPlanet();tab='drop';orbit.dist=330;cp.copy(orbit.dir).multiplyScalar(900);flash(.6);
+ mode='shop';card=won=false;for(const k in held)held[k]=0;$('app').classList.remove('fly');$('drop').textContent='Drop';$('land').textContent='Land';G.pi++;G.n=0;G.drops=0;G.made={[G.pi]:1};fresh_.clear();G.inv={[TNT]:1};G.sel=TNT;G.bd={c:0,f:0,m:[],h:0,x:0};load=null;manual=false;fresh_.add(100+G.pi*100);G.dig='';setPlanet();tab='drop';orbit.dist=330;cp.copy(orbit.dir).multiplyScalar(900);flash(.6);
  note((wreck?'Crash landing! Half the cargo survived':'Welcome to '+curP.n)+(t?': '+t:''));resize();save();ui()}
 
 // ---------- flying
@@ -178,17 +178,19 @@ function vDrop(){const k=keys();return`<h2>Your bombs</h2>`+(k.length?k.map((q,i
  +`<h3>Controller</h3><p>${padText()}</p>`+`<button id="wipe" data-a="wipe">${wipe?'Really start over? Tap again to erase everything':'Start over from one TNT'}</button>`}
 let wipe=false;
 // drop the parts you can't pay for, keeping the one just picked
-function trim(keep,mod){const b=G.bd,ok=()=>can(stats(b).cost);if(ok())return;if(keep!=='x')b.x=0;while(!ok()&&b.m.some(m=>m!==mod))b.m.splice(b.m.findIndex(m=>m!==mod),1);if(!ok()&&keep!=='h')b.h=0;if(!ok()&&keep!=='f')b.f=0;
+// special bombs only exist on the planet whose material they are made from
+const isLocal=x=>x<1||(x>=100?Math.floor(x/100)-1===G.pi:curP.mat in SPEC[x].cost);
+function trim(keep,mod){const b=G.bd;if(!isLocal(b.x))b.x=0;const ok=()=>can(stats(b).cost);if(ok())return;if(keep!=='x')b.x=0;while(!ok()&&b.m.some(m=>m!==mod))b.m.splice(b.m.findIndex(m=>m!==mod),1);if(!ok()&&keep!=='h')b.h=0;if(!ok()&&keep!=='f')b.f=0;
  if(!keep){while(!ok()&&b.c>0)b.c--;b.m=b.m.slice(0,CASE[b.c].slots)}}
 function vBomb(){const b=G.bd,s=stats(b),k=keyOf(b),C=CASE[b.c];const max=Math.min(999,...Object.keys(s.cost).map(r=>Math.floor(G.res[r]/s.cost[r])));
  const afford=q=>can(stats({c:b.c,f:0,m:[],h:0,x:0,...q}).cost),pick=(a,L,cur,k)=>L.map((p,i)=>i===cur||afford({[k]:i})?o(a,i,i===cur,p,k==='c'?p.cost:per(p.cost)):'').join('');
- const ids=[];for(const pi in G.made)for(let n=0;n<G.made[pi];n++)ids.push(100+pi*100+n);const inv=ids.reverse().filter(x=>x!==b.x&&afford({x})).slice(0,12);if(b.x>=100)inv.unshift(b.x);
+ const ids=[];for(let n=0;n<(G.made[G.pi]||1);n++)ids.push(100+G.pi*100+n);const inv=ids.reverse().filter(x=>x!==b.x&&afford({x})).slice(0,12);if(b.x>=100)inv.unshift(b.x);
  const mods=C.slots?Object.keys(MOD).filter(m=>b.m.includes(m)||afford({m:[m]})).map(m=>o('mod',m,b.m.includes(m),MOD[m],per(MOD[m].cost))).join(''):'';
  function o(a,v,on,p,c){return`<button class="opt ${on?'on':''}" id="${a}${v}" data-a="${a}" data-v="${v}"><b>${p.n}${a==='spec'&&fresh_.has(+v)?' <span class="new">New</span>':''}</b><small>${p.d}</small><span class="cost">${costs(c)}</span></button>`}function per(c){return Object.fromEntries(Object.entries(c).map(([r,v])=>[r,Math.ceil(v*C.units)]))}
  return`<h2>Bomb workshop</h2><label for="bname">Name</label><input id="bname" maxlength="28" value="${esc(nameOf(k))}" autocomplete="off">${bombStats(s)}
  <h3>Cost</h3><div class="costs">${costs(s.cost,true)}</div><div class="row"><button class="go" id="b1" data-a="build" data-v="1" ${max<1?'disabled':''}>Build 1</button>${max>=5?'<button class="go" id="b5" data-a="build" data-v="5">Build 5</button>':''}${max>1?`<button class="go" id="bm" data-a="build" data-v="${max}">Max (${max})</button>`:''}</div><p>You have ${G.inv[k]||0} of these.</p>
  <h3>Casing</h3>${pick('case',CASE,b.c,'c')}<h3>Explosive</h3>${pick('fill',FILL,b.f,'f')}
- <h3>Shell material</h3>${pick('mat',MAT,b.h,'h')}<h3>Special</h3>${o('spec',0,!b.x,SPEC[0],{})}${inv.map(x=>o('spec',x,b.x===x,specOf(x),per(specOf(x).cost))).join('')}${SPEC.map((c,i)=>i&&(i===b.x||afford({x:i}))?o('spec',i,b.x===i,c,per(c.cost)):'').join('')}<p>${esc(curP.n)} has given you ${G.made[G.pi]||1} inventions so far. Keep dropping bombs to discover more.</p>
+ <h3>Shell material</h3>${pick('mat',MAT,b.h,'h')}<h3>Special</h3>${o('spec',0,!b.x,SPEC[0],{})}${inv.map(x=>o('spec',x,b.x===x,specOf(x),per(specOf(x).cost))).join('')}${SPEC.map((c,i)=>i&&(i===b.x||(isLocal(i)&&afford({x:i})))?o('spec',i,b.x===i,c,per(c.cost)):'').join('')}<p>${esc(curP.n)} has given you ${G.made[G.pi]||1} inventions so far. Keep dropping bombs to discover more. They only work here, so use them before you leave.</p>
  ${mods?`<h3>Gadgets (${b.m.length} of ${C.slots})</h3>`+mods:''}<p>More parts show up here when you have the resources for them.</p>`}
 function vPlane(){fixLoad();const ok=planeOk(),L=lift(),w=lw(load),n=ln(load);
  let h=`<h2>Airplane hangar</h2>`;
