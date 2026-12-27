@@ -16,6 +16,15 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 #app.pad button:focus{outline:4px solid #fff;outline-offset:2px}
 button:disabled{cursor:not-allowed}
 #app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 390px}
+#app.min{grid-template-columns:minmax(0,1fr) 46px}
+#app.min #body{visibility:hidden}
+#grab{background:var(--deep);min-height:34px;width:100%;display:grid;place-items:center;touch-action:none;flex:none}
+#grab svg{width:26px;height:22px;transform:rotate(-90deg)}
+#app.min #grab{height:100%}#app.min #grab svg{transform:rotate(90deg)}
+#pick{position:absolute;left:0;right:0;bottom:70px;display:none;gap:8px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+#pick button{flex:none;background:var(--red);border-radius:6px;min-height:46px;padding:6px 14px;font-weight:700;font-size:15px}
+#pick button:first-child{margin-left:auto}#pick button:last-child{margin-right:auto}
+#pick .on{background:#fff;color:var(--dark)}#pick .go{background:var(--hot);color:var(--dark)}
 #app.fly{grid-template-columns:minmax(0,1fr) 0}
 #app.fly #panel{display:none}
 #stage{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none}
@@ -55,7 +64,8 @@ button:disabled{cursor:not-allowed}
 #tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--deep)}
 #tabs button{background:none;min-height:54px;padding:0;font:15px "Bowlby One",Impact,sans-serif}
 #tabs .on{background:var(--red)}
-#body{flex:1;overflow-y:auto;padding:16px;scrollbar-color:#fff8 transparent}
+#body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px;scrollbar-color:#fff8 transparent}
+@media(min-width:761px){#app.min #tabs,#grab .pill{display:none}}
 #body h2{font-size:24px;margin-bottom:8px}
 #body h3{font-size:16px;margin:18px 0 8px}
 #body p{margin:0 0 10px}
@@ -82,11 +92,16 @@ button:disabled{cursor:not-allowed}
 #wipe{background:none;text-decoration:underline;min-height:44px;font-size:14px;padding:0;margin-top:14px}
 @media(max-width:760px){
 #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 50%}
+#app{position:relative;overflow:hidden;overflow:clip}#app.min{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 78px}
+#panel{position:absolute;left:0;right:0;bottom:0;height:50%;transition:transform .25s ease-out;border-radius:14px 14px 0 0}
+#app.min #panel{transform:translateY(calc(100% - 78px))}#app.min #tabs{display:grid}
+#tabs{touch-action:none}#grab,#app.min #grab{height:30px;min-height:30px}
+#grab svg,#app.min #grab svg{transform:none}#grab .ar{display:none}#pick{bottom:56px;padding:0 10px}
 #app.fly{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 0}
 #hud{padding:10px 12px;gap:6px}#res{font-size:15px;gap:4px 12px}#tip{bottom:10px;font-size:14px;padding:6px 12px}
 #tabs button{min-height:48px;font-size:14px}#pad{grid-template-columns:repeat(3,46px)}#pad button{height:46px}#drop{width:92px;height:92px;font-size:18px}
 .fly #tip{top:175px;bottom:auto}#fly{padding:0 10px 14px;flex-wrap:wrap}#bay{order:-1;width:100%;flex-wrap:nowrap;justify-content:start;overflow-x:auto;pointer-events:auto}#bay button{flex:none}#bay button{padding:6px 8px;font-size:13px}}
-@media(prefers-reduced-motion:reduce){.pop{animation-timing-function:steps(1)}}
+@media(prefers-reduced-motion:reduce){#panel{transition:none!important}.pop{animation-timing-function:steps(1)}}
 </style></head><body>
 <div id="app">
  <div id="stage">
@@ -95,6 +110,7 @@ button:disabled{cursor:not-allowed}
   <div id="hud"><div id="res"></div>
    <div id="pl"><h1 id="pname">Loading planet</h1><div id="bar"><i></i></div><p id="phealth"></p></div>
    <button id="mute" aria-label="Sound on or off"></button></div>
+  <div id="pick"></div>
   <div id="tip" role="status"></div>
   <div id="fly">
    <div id="pad"></div><div id="bay"></div>
@@ -102,7 +118,7 @@ button:disabled{cursor:not-allowed}
   </div>
   <div id="win"><div><h2 id="wt"></h2><p id="wp"></p><div class="costs" id="wc"></div><button class="go" id="next">Board your spaceship</button></div></div>
  </div>
- <div id="panel"><div id="tabs"><button data-tab="drop">Planet</button><button data-tab="bomb">Bombs</button><button data-tab="plane">Planes</button><button data-tab="ship">Ships</button></div><div id="body"></div></div>
+ <div id="panel"><button id="grab" aria-label="Hide or show the menu"><svg viewBox="0 0 26 22" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path class="pill" d="M2 11h22" /><path class="ar" d="M4 7l9 9 9-9"/></svg></button><div id="tabs"><button data-tab="drop">Planet</button><button data-tab="bomb">Bombs</button><button data-tab="plane">Planes</button><button data-tab="ship">Ships</button></div><div id="body"></div></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script src="data.js"></script>
