@@ -104,7 +104,7 @@ function arrive(wreck){if(mode!=='space')return;const l=Space.st.got;Space.stop(
 // ---------- flying
 const held={};let planeM=null,camUp=new V3(0,1,0);
 function takeoff(){fixLoad();if(won||!planeOk()||!ln(load))return;mode='fly';fl={load:{...load},d:camDir().clone(),alt:30,t:0,bank:0,cur:null,end:0,g0:{...G.res}};for(const k in fl.load){G.inv[k]-=fl.load[k];if(!fl.load[k])delete fl.load[k]}
- fl.cur=Object.keys(fl.load)[0];fl.f=new V3(0,1,0).cross(fl.d);if(fl.f.lengthSq()<.01)fl.f.set(1,0,0);fl.f.normalize();
+ fl.total=ln(fl.load);fl.cur=Object.keys(fl.load)[0];fl.f=new V3(0,1,0).cross(fl.d);if(fl.f.lengthSq()<.01)fl.f.set(1,0,0);fl.f.normalize();
  planeM=planeModel(G.eq,G.paint);scene.add(planeM);$('app').classList.add('fly');camUp.copy(fl.d);combo=0;resize();ui();tone(90,240,1.2,.12,'sawtooth')}
 function land(q){for(const k in fl.load)G.inv[k]=(G.inv[k]||0)+fl.load[k];const g={};for(const k in fl.g0)if(G.res[k]-fl.g0[k]>=1)g[k]=G.res[k]-fl.g0[k];
  orbit.dir.copy(fl.d);free(planeM);planeM=null;fl=null;mode='shop';for(const k in held)held[k]=0;$('app').classList.remove('fly');load=null;manual=false;target.visible=false;if(!q){tab='plane';setMin(false);note(Object.keys(g).length?'Flight brought home '+Object.keys(g).map(k=>fmt(g[k])+' '+RES[k][0].toLowerCase()).join(', '):'Landed safely')}resize();save();ui()}
@@ -163,6 +163,7 @@ function ui(){ // free TNT so nobody ever gets stuck
  $('mute').innerHTML=`<svg viewBox="0 0 24 24" fill="#fff"><path d="M3 9h4l6-5v16l-6-5H3z"/><path fill="none" stroke="#fff" stroke-width="2" d="${G.mute?'M16 9l6 6m0-6l-6 6':'M16 8q4 4 0 8m3-11q6 7 0 14'}"/></svg>`;
  vPick();
  if(performance.now()>noteT){const t=goal();$('tip').textContent=t;$('tip').hidden=!t}
+ vAmmo();
  if(mode==='space'){$('bay').innerHTML='';return}
  if(fl){$('bay').innerHTML=Object.keys(fl.load).map(k=>`<button data-b="${k}" class="${k===fl.cur?'on':''}">${esc(nameOf(k))} x${fl.load[k]}</button>`).join('');return}
  if(pDown){pend=true;return}
@@ -222,6 +223,9 @@ $('grab').onclick=()=>{if(performance.now()-swiped>300)setMin(!G.min)};
  b.addEventListener('touchstart',e=>{t=b.scrollTop<=0&&e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY]:null},{passive:true});
  b.addEventListener('touchend',e=>{if(!t||!phone())return;const q=e.changedTouches[0],y=q.clientY-t[1];if(y>70&&y>Math.abs(q.clientX-t[0])*1.5&&b.scrollTop<=0)setMin(true);t=null},{passive:true})}
 $('pick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.q){const c=stats(parse(TNT)).cost;if(can(c)){pay(c);G.inv[TNT]=(G.inv[TNT]||0)+1;G.sel=TNT;tone(300,600,.12,.12)}}else G.sel=b.dataset.k;b.blur();dirty=true;ui()};
+// bombs left on the plane: one block per bomb, or a share of 24 blocks for very big loads
+let ammoKey='';function vAmmo(){$('ammo').hidden=!fl;if(!fl)return;const n=ln(fl.load),t=fl.total,k=n+'/'+t;if(k===ammoKey)return;ammoKey=k;const B=Math.min(t,24),f=Math.ceil(n/t*B);
+ $('abar').innerHTML=Array.from({length:B},(_,i)=>`<i class="${i<f?'f':''}"></i>`).join('');$('abar').classList.toggle('low',n<=t*.25);$('atext').textContent=n?`${n} of ${t} bombs left`:'No bombs left'}
 let pickHtml='';function vPick(){const on=G.min&&mode==='shop'&&tab==='drop'&&!won;$('pick').style.display=on?'flex':'none';if(!on)return;
  const h=keys().filter(k=>CASE[parse(k).c].w<=HAND).map(k=>`<button data-k="${k}" class="${k===G.sel?'on':''}">${esc(nameOf(k))} x${G.inv[k]}</button>`).join('')+(can(stats(parse(TNT)).cost)?'<button class="go" data-q="1">Build a TNT</button>':'');if(h!==pickHtml)$('pick').innerHTML=pickHtml=h}
 $('tabs').onclick=e=>{if(performance.now()-swiped<300)return;const b=e.target.closest('button');if(b){setMin(false);tab=b.dataset.tab;if(tab==='bomb')trim();$('body').scrollTop=0;target.visible=false;ui()}};
