@@ -59,7 +59,7 @@ const PLANETS=[
  {n:'The Void',mat:'voi',sky:'#120a26',deco:'spike',hard:18,loot:46,sea:-.05,col:['#b04cff','#5a3aa8','#2a2048','#1c1534','#8f6bff','#0f0a20']}];
 const HAND=3; // heaviest bomb you can throw by hand
 // Bigger blasts waste more of what they dig up; lower the exponent for a slower game
-const yieldOf=P=>P**-.27;
+const yieldOf=P=>P**-.28;
 // Shell materials. Cost is per charge in the casing.
 const MAT=[
  {n:'Plain steel',d:'Nothing fancy',cost:{},col:'#ffffff'},

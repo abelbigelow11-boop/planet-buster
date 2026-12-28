@@ -1,9 +1,9 @@
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
-const KEY='planet-buster-1',TNT='0|0|',NEED=.4;
-const fresh=()=>({res:Object.fromEntries(Object.keys(RES).map(k=>[k,0])),inv:{[TNT]:1},names:{},own:{body:[],wing:[],eng:[],bay:[],hull:[0],thr:[0],gun:[0],mag:[0]},eq:{hull:0,thr:0,gun:0,mag:0},space:0,paint:PAINT[0],pi:0,sel:TNT,bd:{c:0,f:0,m:[],h:0,x:0},mute:false,min:false,n:0,made:{0:1},drops:0,dig:''});
+const KEY='planet-buster-1',TNT='0|0|',NEED=.44; // share of the planet's rock you must remove
+const fresh=()=>({res:Object.fromEntries(Object.keys(RES).map(k=>[k,0])),inv:{[TNT]:1},names:{},own:{body:[],wing:[],eng:[],bay:[],hull:[0],thr:[0],gun:[0],mag:[0]},eq:{hull:0,thr:0,gun:0,mag:0},space:0,lv:{bomb:1,plane:1,ship:1},paint:PAINT[0],pi:0,sel:TNT,bd:{c:0,f:0,m:[],h:0,x:0},mute:false,min:false,n:0,made:{0:1},drops:0,dig:''});
 let G=fresh(),tab='drop',mode='shop',load=null,manual=false,fl=null,busy=0,dirty=false,won=false,card=false;const axis={x:0,y:0};let padFire=false;
-try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.res){const f=fresh();G=Object.assign({},f,s,{res:{...f.res,...s.res},bd:{...f.bd,...s.bd},own:{...f.own,...s.own},eq:{...f.eq,...s.eq}})}}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.res){const f=fresh();G=Object.assign({},f,s,{res:{...f.res,...s.res},bd:{...f.bd,...s.bd},own:{...f.own,...s.own},eq:{...f.eq,...s.eq}});if(!s.lv){const n=G.pi+1;G.lv={bomb:n,plane:n,ship:n}}}}catch(e){}
 
 // ---------- helpers
 const fmt=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?(n/1e3).toFixed(n>=1e5?0:1)+'k':Math.floor(n)+'';
@@ -15,7 +15,9 @@ const parse=k=>{const[c,f,m,h,x]=k.split('|');return{c:+c,f:+f,m:m?m.split(','):
 const autoName=b=>(b.c===0&&b.f===0&&!b.h&&!b.x)?'TNT':[...(b.m.length>2?['Tricked-out']:b.m.map(m=>MOD[m].n.split(' ')[0])),b.h?MAT[b.h].n.split(' ')[0]:'',b.f?FILL[b.f].n.split(' ')[0]:'',b.x?specOf(b.x).n+' '+['bomb','shell','drum','buster','cracker'][b.c]:CASE[b.c].n].filter(Boolean).join(' ').replace(/^(.)(.*)$/,(_,a,z)=>a+z.toLowerCase());
 const nameOf=k=>G.names[k]||autoName(parse(k));
 function stats(b){const C=CASE[b.c],F=FILL[b.f],cost={...C.cost},add=(c,n)=>{for(const k in c)cost[k]=(cost[k]||0)+c[k]*n};add(F.cost,C.units);add(MAT[b.h].cost,C.units);add(specOf(b.x).cost,C.units);for(const m of b.m)add(MOD[m].cost,C.units);
- for(const k in cost)cost[k]=Math.ceil(cost[k]);const H=MAT[b.h],P=C.units*F.x*(b.h===5?1.6:1)*(H.pw||1),wr=(b.h===1?1.3:1)*(H.wr||1),dp=H.dp||1,q=Math.cbrt(P),dr=b.m.includes('drill');return{P,R:7*q*wr*(dr?.75:1),D:2.6*q*dp*(dr?1.9:1),dp,wr,w:C.w,cost}}
+ for(const k in cost)cost[k]=Math.ceil(cost[k]);const H=MAT[b.h],P=LEVEL.power(G.lv.bomb,G.pi+1)*C.units*F.x*(b.h===5?1.6:1)*(H.pw||1),wr=(b.h===1?1.3:1)*(H.wr||1),dp=H.dp||1,q=Math.cbrt(P),dr=b.m.includes('drill');return{P,R:7*q*wr*(dr?.75:1),D:2.6*q*dp*(dr?1.9:1),dp,wr,w:C.w,cost}}
+// levels: bombs and planes must match this planet, the ship must match the next one
+const need=k=>G.pi+(k==='ship'?2:1),weak=k=>G.lv[k]<need(k);
 const eq=k=>G.eq[k]==null?null:PART[k].list[G.eq[k]];
 const planeOk=()=>['body','wing','eng','bay'].every(k=>G.eq[k]!=null);
 const lift=()=>planeOk()?eq('body').lift+eq('wing').lift+eq('eng').lift:0;
@@ -100,7 +102,7 @@ function detonate(f,d){const b=f.b,st=stats(b),has=m=>b.m.includes(m),P=st.P;let
  if(f.byPlane){combo=comboT>0?combo+1:0;comboT=5}
  if(Rr*(X===3||X>=100?2:1)>30||(X===6&&f.byPlane)){wide=2.6+st.R*.015;wideD.copy(d)}}
 function hit(h){const q=Math.cbrt(h.P/curP.hard),R=7*q*(h.wr||1)*(h.dr?.75:1),D=2.6*q*(h.dp||1)*(h.dr?1.9:1);busy--;if(won)return;
- boomFx(h.d,Math.max(R,4),h.c);if(h.candy)for(let i=0;i<26;i++)puff(fire,{p:h.d.clone().multiplyScalar(ground(h.d)+1),v:new V3().randomDirection().addScaledVector(h.d,1.4).multiplyScalar(14+R*Math.random()),s:.5+R*.045,life:1.9,g:30,c:h.lm?['#ff5a8a','#ffd84a','#3fc6d6','#8ad24a','#ff8a2e'][i%5]:i%3?'#fff4cf':'#ffe27a'});const l=crater(h.d,R,D);for(const k in l)l[k]*=h.mult*curP.loot*curP.hard*yieldOf(h.P);
+ boomFx(h.d,Math.max(R,4),h.c);if(h.candy)for(let i=0;i<26;i++)puff(fire,{p:h.d.clone().multiplyScalar(ground(h.d)+1),v:new V3().randomDirection().addScaledVector(h.d,1.4).multiplyScalar(14+R*Math.random()),s:.5+R*.045,life:1.9,g:30,c:h.lm?['#ff5a8a','#ffd84a','#3fc6d6','#8ad24a','#ff8a2e'][i%5]:i%3?'#fff4cf':'#ffe27a'});let l;if(weak('bomb')&&integrity()<LEVEL.core){const v=h.P**.73*curP.loot;l={s:4*v,p:5*v};note('The core is too tough! Upgrade your bombs to level '+need('bomb')+' to break it')}else{l=crater(h.d,R,D);for(const k in l)l[k]*=h.mult*curP.loot*curP.hard*yieldOf(h.P)}
  for(const o of props){if(o.dead||o.d.distanceTo(h.d)*R0>R*(h.suck||1.05))continue;o.dead=true;setProp(o);const m=h.mult*curP.loot;
   if(o.k==='tree')l.p=(l.p||0)+2*m;if(o.k==='rock')l.s=(l.s||0)+7*m;if(o.k==='gem')l.c=(l.c||0)+3*m;if(o.k==='bot'){l.s=(l.s||0)+30*m;l.p=(l.p||0)+10*m}
   if(o.k==='gun'){l.s=(l.s||0)+45*m;l.c=(l.c||0)+4*m}if(o.k==='gen'){l.c=(l.c||0)+12*m;l.u=(l.u||0)+3*m;const n=alive('gen').length;note(n?n+' shield generator'+(n>1?'s':'')+' left':'All generators destroyed. No more shield!')}
@@ -117,23 +119,25 @@ function destroyed(){won=true;planet.visible=clouds.visible=target.visible=false
  flash(1);shake=7;for(let i=0;i<5;i++)setTimeout(()=>sBoom(90-i*12),i*260);
  const m=curP.loot,b={s:4000*m,p:2500*m,c:300*m,u:80*m,a:10*m,[curP.mat]:150};gain(b);G.sel=G.inv[G.sel]?G.sel:TNT;save();ui();
  rumble(1400,1);setTimeout(()=>{winCard(b);card=true;ui();$('next').focus()},3600)}
-function winCard(b){const nx=planetOf(G.pi+1);$('wt').textContent=curP.n+' is gone';$('wp').textContent=`It took ${G.n} explosion${G.n===1?'':'s'}. Fly your spaceship through the debris to ${nx.n}, where you can mine ${RES[nx.mat][0].toLowerCase()}. Bombs you already built come with you, but you can’t build this planet’s special bombs again, so stock up before you go!`;$('wc').innerHTML=b?costs(b):''}
+function winCard(b){const nx=planetOf(G.pi+1);$('wt').textContent=curP.n+' is gone';$('wp').textContent=`It took ${G.n} explosion${G.n===1?'':'s'}. Fly your spaceship through the debris to ${nx.n}, where you can mine ${RES[nx.mat][0].toLowerCase()}. You’ll need a level ${G.pi+2} ship to get there, and level ${G.pi+2} bombs and planes to beat it. Bombs you already built come with you, but you can’t build this planet’s special bombs again, so stock up before you go!`;$('wc').innerHTML=b?costs(b):''}
 const setPlanet=()=>{resetDefence();curP=planetOf(G.pi);let s=null;if(G.dig){try{const a=atob(G.dig);if(a.length===VN){s=new Uint8Array(VN);for(let i=0;i<VN;i++)s[i]=a.charCodeAt(i)}}catch(e){}}
  makePlanet(G.pi,s);};
-$('next').onclick=()=>launch();
+const board=()=>{if(!weak('ship'))return launch();tab='ship';setMin(false);note('Upgrade your ship to level '+need('ship')+' first, or it won’t survive the trip');ui()};$('next').onclick=board;
 function launch(){if(!won||!card||mode==='space')return;mode='space';for(const k in held)held[k]=0;$('app').classList.add('fly');$('drop').textContent='Fire';$('land').textContent='Skip';noteT=0;
- Space.start({eq:G.eq,paint:G.paint,from:curP,to:planetOf(G.pi+1),on(e,k,n,p){
+ Space.start({weak:weak('ship'),bonus:Math.floor((G.lv.ship-1)/2),eq:G.eq,paint:G.paint,from:curP,to:planetOf(G.pi+1),on(e,k,n,p){
   if(e==='shoot')tone(900,240,.09,.05,'square');if(e==='rock')sBoom(12);if(e==='hurt'){sBoom(30);flash(.35);rumble(350,.9)}
   if(e==='loot'){tone(620,1150,.1,.1);pop({p:p.clone()},{[k]:n})}
-  if(e==='arrive'||e==='wreck')setTimeout(()=>arrive(e==='wreck'),e==='wreck'?700:0);uiT=9}});resize();ui();tone(60,420,1.8,.16,'sawtooth')}
-function arrive(wreck){if(mode!=='space')return;const l=Space.st.got;Space.stop();for(const k in l)l[k]*=wreck?.5:1;gain(l);const t=Object.keys(l).filter(k=>l[k]>=1).map(k=>fmt(l[k])+' '+RES[k][0].toLowerCase()).join(', ');
+  if(e==='arrive'||e==='wreck')setTimeout(()=>arrive(e==='wreck'),e==='wreck'?700:0);uiT=9}});if(weak('ship'))note('Your blaster can’t break these rocks! This ship needs level '+need('ship'));resize();ui();tone(60,420,1.8,.16,'sawtooth')}
+// a ship that is too weak never makes it: it gets towed back with enough salvage to keep saving
+function turnBack(){const l={...Space.st.got},m=curP.loot;Space.stop();l.s=(l.s||0)+300*m;l.p=(l.p||0)+180*m;gain(l);mode='shop';for(const k in held)held[k]=0;$('app').classList.remove('fly');$('drop').textContent='Drop';$('land').textContent='Land';tab='ship';setMin(false);flash(.5);note('Your ship was wrecked and towed home! Upgrade it to level '+need('ship')+' to get through');resize();save();ui()}
+function arrive(wreck){if(mode!=='space')return;if(Space.st.weak)return turnBack();const l=Space.st.got;Space.stop();for(const k in l)l[k]*=wreck?.5:1;gain(l);const t=Object.keys(l).filter(k=>l[k]>=1).map(k=>fmt(l[k])+' '+RES[k][0].toLowerCase()).join(', ');
  mode='shop';card=won=false;for(const k in held)held[k]=0;$('app').classList.remove('fly');$('drop').textContent='Drop';$('land').textContent='Land';G.pi++;G.n=0;G.drops=0;G.made={[G.pi]:1};fresh_.clear();G.inv[TNT]=Math.max(1,G.inv[TNT]||0);if(!G.inv[G.sel])G.sel=TNT;G.bd={c:0,f:0,m:[],h:0,x:0};load=null;manual=false;fresh_.add(100+G.pi*100);G.dig='';setPlanet();tab='drop';orbit.dist=330;cp.copy(orbit.dir).multiplyScalar(900);flash(.6);
  note((wreck?'Crash landing! Half the cargo survived':'Welcome to '+curP.n)+(t?': '+t:''));resize();save();ui()}
 
 // ---------- flying
 const held={};let planeM=null,camUp=new V3(0,1,0);
 function takeoff(){fixLoad();if(won||!planeOk()||!ln(load))return;mode='fly';fl={load:{...load},d:camDir().clone(),alt:30,t:0,bank:0,cur:null,end:0,g0:{...G.res}};for(const k in fl.load){G.inv[k]-=fl.load[k];if(!fl.load[k])delete fl.load[k]}
- fl.total=ln(fl.load);fl.hp=fl.maxHp=PLANE_HP[G.eq.body];fl.safe=0;fl.gun=1;fl.cur=Object.keys(fl.load)[0];fl.f=new V3(0,1,0).cross(fl.d);if(fl.f.lengthSq()<.01)fl.f.set(1,0,0);fl.f.normalize();
+ fl.total=ln(fl.load);fl.hp=fl.maxHp=PLANE_HP[G.eq.body]+Math.floor((G.lv.plane-1)/2);fl.weak=weak('plane');fl.safe=0;fl.gun=1;fl.cur=Object.keys(fl.load)[0];fl.f=new V3(0,1,0).cross(fl.d);if(fl.f.lengthSq()<.01)fl.f.set(1,0,0);fl.f.normalize();
  planeM=planeModel(G.eq,G.paint);scene.add(planeM);$('app').classList.add('fly');camUp.copy(fl.d);combo=0;resize();ui();tone(90,240,1.2,.12,'sawtooth')}
 function land(q){for(const k in fl.load)G.inv[k]=(G.inv[k]||0)+fl.load[k];const g={};for(const k in fl.g0)if(G.res[k]-fl.g0[k]>=1)g[k]=G.res[k]-fl.g0[k];
  clearMissiles();orbit.dir.copy(fl.d);offPole();ptr.clear();free(planeM);planeM=null;fl=null;mode='shop';for(const k in held)held[k]=0;$('app').classList.remove('fly');load=null;manual=false;target.visible=false;if(!q){tab='plane';setMin(false);note(Object.keys(g).length?'Flight brought home '+Object.keys(g).map(k=>fmt(g[k])+' '+RES[k][0].toLowerCase()).join(', '):'Landed safely')}resize();save();ui()}
@@ -147,7 +151,9 @@ function dropFly(){if(!fl||won||fl.dump||!fl.cur||!fl.load[fl.cur]||fl.t-(fl.las
 function dropAll(){if(!fl||won||fl.dump||!fl.cur)return;fl.dump=true;fl.next=0;rumble(900,.8);ui()}
 function stepDump(dt){if(!fl.dump||!fl.cur||won)return;fl.next-=dt;let n=0;while(fl.next<=0&&fl.cur&&n++<3){letGo(true);fl.next+=.035}uiT=9}
 const steerX=()=>clamp((held.r?1:0)-(held.l?1:0)+axis.x,-1,1),steerY=()=>clamp((held.u?1:0)-(held.d?1:0)+axis.y,-1,1);
-function stepFly(dt){fl.t+=dt;const sp=eq('eng').speed,tr=eq('wing').turn,x=steerX(),y=steerY();
+// a plane below this planet's level smokes, then breaks down
+function planeFail(){airBoom(planePos(),6);sBoom(60);flash(.4);rumble(700,1);let lost=0;for(const k in fl.load){const n=Math.ceil(fl.load[k]/2);lost+=n;fl.load[k]-=n}land();note('Your plane broke down and crashed!'+(lost?` You lost ${lost} bomb${lost>1?'s':''}.`:'')+' Upgrade it to level '+need('plane'))}
+function stepFly(dt){fl.t+=dt;if(fl.weak&&!won){if(fl.t>LEVEL.fail)return planeFail();if(fl.t>1.5&&(fl.sm=(fl.sm||0)-dt)<=0){fl.sm=.07;puff(solid,{p:planePos().addScaledVector(fl.f,-3),v:new V3().randomDirection().multiplyScalar(2),s:1.1,life:1,c:'#3a3036'});if(!fl.told){fl.told=1;note('This plane is too weak for '+curP.n+'! It’s breaking down')}}}const sp=eq('eng').speed,tr=eq('wing').turn,x=steerX(),y=steerY();
  fl.bank=lerp(fl.bank,x,1-Math.exp(-6*dt));fl.alt=clamp(fl.alt+y*24*dt,16,60);fl.f.applyAxisAngle(fl.d,-fl.bank*tr*.75*dt);
  const ax=fl.d.clone().cross(fl.f).normalize(),a=sp*dt/(R0+fl.alt);fl.d.applyAxisAngle(ax,a).normalize();fl.f.applyAxisAngle(ax,a).projectOnPlane(fl.d).normalize();
  const p=planePos(),rt=fl.f.clone().cross(fl.d);planeM.position.copy(p);planeM.matrixAutoUpdate=true;
@@ -187,11 +193,12 @@ $('bay').onclick=e=>{const b=e.target.closest('button');if(b&&fl){fl.cur=b.datas
 // ---------- interface
 let noteT=0,uiT=0;function note(t){noteT=performance.now()+4200;$('tip').textContent=t;$('tip').hidden=false}
 function goal(){const r=G.res;if(mode==='space')return Space.st.t>9?'':usePad?'Left stick steers, A or RT fires. Dodge or blast rocks, grab the glowing loot':'Steer around rocks or blast them. Grab the glowing loot';if(won)return'';if(mode==='fly')return fl.cur?(fl.t>8?'':usePad?'Left stick steers, A drops, Y drops all, LB and RB switch bombs, B lands':matchMedia('(pointer:coarse)').matches?'Drop when the yellow ring is on target. Fly into balloons for supplies':'Arrows steer, Space drops, E drops everything. Fly into balloons for supplies'):'Bomb bay empty. Heading home';
- if(tab!=='drop')return'';if(usePad&&G.n<4)return'Left stick aims, A drops, LB and RB change tabs';if(G.n===0)return'Tap the planet to drop a bomb';if(!keys().length)return'Collect the loot, then build more in the Bombs tab';
+ if(tab!=='drop')return'';if(G.pi&&(weak('bomb')||weak('plane'))&&G.n%3===0)return(weak('bomb')?'Your bombs are':'Your plane is')+' too weak for '+curP.n+'. Upgrade to level '+need('bomb');if(usePad&&G.n<4)return'Left stick aims, A drops, LB and RB change tabs';if(G.n===0)return'Tap the planet to drop a bomb';if(!keys().length)return'Collect the loot, then build more in the Bombs tab';
  if(!planeOk())return'Save up scrap for your first airplane in the Planes tab';if(r.goo>=3&&!keys().some(k=>parse(k).x)&&G.pi===0&&G.n<60)return'You have goo! Try a special like the Mega duck in the Bombs tab';if(r.c<20&&G.eq.body<2)return'Bomb the same hole again: crystal is buried deeper down';if(r.u<5&&G.eq.body<3)return'Uranium glows orange, deep in the mantle';return'Drag to spin the planet, tap to drop'}
 let html='',pend=false;
 function ui(){ // free TNT so nobody ever gets stuck
  if(!busy&&!fl&&!won&&!usable()&&!can(stats(parse(TNT)).cost)){G.inv[TNT]=(G.inv[TNT]||0)+1;G.sel=TNT;note('You found a spare stack of TNT')}
+ {const t=mode==='shop'&&tab!=='drop',c=$('app').classList;if(c.contains('build')!==t){c.toggle('build',t);resize()}}
  $('res').innerHTML=Object.keys(RES).filter((k,i)=>i<2||(G.res[k]>=1&&(i<5||k===curP.mat||(mode==='shop'&&(tab==='bomb'||tab==='ship'))))).map(k=>`<span class="r" title="${RES[k][0]}">${icon(k)}${fmt(G.res[k])}</span>`).join('');
  $('pname').textContent=curP.n;const h=won?0:integrity()*100;$('bar').firstChild.style.width=h+'%';$('phealth').textContent=won?'Destroyed':(h>99.99?'100':h>=99?h.toFixed(2):h.toFixed(1))+'% of the planet left'+(sh.up?'. Shield at '+Math.ceil(clamp(sh.hp/sh.max,0,1)*100)+'%':sh.seen&&alive('gen').length?'. Shield down':'');
  $('win').classList.toggle('show',won&&card&&mode==='shop'&&tab!=='ship');
@@ -205,43 +212,68 @@ function ui(){ // free TNT so nobody ever gets stuck
  if(pDown){pend=true;return}
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
  const n=tab==='drop'?vDrop():tab==='bomb'?vBomb():tab==='ship'?vShip():vPlane();if(n!==html){const f=document.activeElement,id=f&&$('body').contains(f)?f.id:'',sc=$('body').scrollTop;$('body').innerHTML=html=n;$('body').scrollTop=sc;if(id&&$(id))$(id).focus({preventScroll:true})}}
-const stat=(n,v,max,t)=>`<div class="stat"><span>${n}</span><i><u style="width:${clamp(Math.sqrt(v/max)*100,2,100)}%"></u></i><span>${t}</span></div>`;
-const bombStats=s=>stat('Blast',s.P,2400,'x'+fmt(s.P))+stat('Width',s.R,94,Math.round(s.R*2)+' m')+stat('Depth',s.D,66,Math.round(s.D)+' m')+stat('Weight',s.w,60,s.w+' t');
-function vDrop(){const k=keys();return`<h2>Your bombs</h2>`+(k.length?k.map((q,i)=>{const b=parse(q),s=stats(b),hv=s.w>HAND;return`<button class="opt ${q===G.sel?'on':''} ${hv?'no':''}" id="i${i}" data-a="sel" data-v="${q}"><b>${esc(nameOf(q))}</b><small>${hv?'Needs an airplane':'Blast x'+fmt(s.P)}</small><span class="cost big">${G.inv[q]}</span></button>`}).join(''):'<p>The crate is empty.</p>')
- +(can(stats(parse(TNT)).cost)?`<button class="go" id="quick" data-a="quick" style="width:100%;margin-top:6px">Build a TNT for <span class="costs" style="display:inline-flex">${costs(stats(parse(TNT)).cost)}</span></button>`:'')
- +(planeOk()&&k.length?`<button class="go" id="tk" data-a="tab" data-v="plane" style="width:100%;margin-top:12px">Load up an airplane</button>`:'')
- +`<h3>What’s underground</h3><p>Every blast shakes loose resources. Deeper layers hold the good stuff, and planes earn 50% more than throwing by hand.</p>`
- +[[curP.mat,RES[curP.mat][0]+', only on this planet','Surface'],['s','Scrap and powder','Surface'],['c','Crystal','8 m down'],['u','Uranium','25 m down'],['a','Antimatter','55 m down']].map(([r,n,d])=>`<div class="stat" style="grid-template-columns:20px minmax(0,1fr) auto"><span class="r">${icon(r)}</span><span style="text-align:left">${n}</span><span>${d}</span></div>`).join('')
- +`<h3>Controller</h3><p>${padText()}</p>`+`<button id="wipe" data-a="wipe">${wipe?'Really start over? Tap again to erase everything':'Start over from one TNT'}</button>`}
+// Each tab is split into short sections (the row of buttons at the top) so nothing needs much scrolling
+const sub={drop:'bombs',bomb:'case',plane:'go',ship:'hull'};
+const segs=L=>`<div class="seg" style="grid-template-columns:repeat(${L.length},minmax(0,1fr))">${L.map(([v,n,dot])=>`<button id="sub-${v}" data-a="sub" data-v="${v}" class="${sub[tab]===v?'on':''}">${n}${dot?'<em></em>':''}</button>`).join('')}</div>`;
+const bl=v=>v<10?String(Math.round(v*10)/10):fmt(v);
+const nums=L=>`<div class="nums">${L.map(([n,v])=>`<div><b>${v}</b><small>${n}</small></div>`).join('')}</div>`;
+const tile=(id,attr,on,name,info,cost,tag='')=>`<button class="tile ${on?'on':''}" id="${id}" ${attr}><b>${name}${tag}</b>${info?`<small>${info}</small>`:''}${cost?`<span class="cost">${cost}</span>`:''}</button>`;
+const tiles=h=>`<div class="tiles">${h}</div>`,foot=h=>`<div class="foot">${h}</div>`;
+// the endless upgrade strip for bombs, planes and ships
+const LVN={bomb:'Bombs',plane:'Plane',ship:'Ship'};
+function lvBar(k){const w=weak(k),to=G.lv[k]+1,c=LEVEL.price(k,to);return`<div class="lv ${w?'low':''}"><div><b>${LVN[k]} level ${G.lv[k]}</b><small>${w?(k==='ship'?planetOf(G.pi+1).n:esc(curP.n))+' needs level '+need(k):'Ready for '+(k==='ship'?planetOf(G.pi+1).n:esc(curP.n))}</small></div><button class="go" id="lv-${k}" data-a="lv" data-v="${k}" ${can(c)?'':'disabled'}>Level ${to}<span class="costs">${costs(c)}</span></button></div>`}
+function vDrop(){const S=sub.drop,top=segs([['bombs','Bombs'],['dig','Digging'],['help','Help']]);
+ if(S==='dig')return top+`<p>Every blast shakes loose resources. Deeper layers hold the good stuff, and planes earn 50% more than throwing by hand.</p>`+[[curP.mat,RES[curP.mat][0]+', only on this planet','Surface'],['s','Scrap and powder','Surface'],['c','Crystal','8 m down'],['u','Uranium','25 m down'],['a','Antimatter','55 m down']].map(([r,n,d])=>`<div class="stat"><span class="r">${icon(r)}</span><span>${n}</span><span>${d}</span></div>`).join('');
+ if(S==='help')return top+`<p>${padText()}</p><button id="wipe" data-a="wipe">${wipe?'Really start over? Tap again to erase everything':'Start over from one TNT'}</button>`;
+ const k=keys(),c=stats(parse(TNT)).cost,t=can(c),p=planeOk()&&k.length;
+ return top+(k.length?tiles(k.map((q,i)=>{const s=stats(parse(q)),hv=s.w>HAND;return tile('i'+i,`data-a="sel" data-v="${q}"`,q===G.sel,esc(nameOf(q)),hv?'Needs an airplane':'Blast x'+bl(s.P),'x'+G.inv[q])}).join('')):'<p>The crate is empty. Build more in the Bombs tab.</p>')
+ +(t||p?foot(`<div class="row">${t?`<button class="go" id="quick" data-a="quick">Build TNT <span class="costs">${costs(c)}</span></button>`:''}${p?'<button class="go" id="tk" data-a="tab" data-v="plane">Load a plane</button>':''}</div>`):'')}
 let wipe=false;
 // drop the parts you can't pay for, keeping the one just picked
 // special bombs only exist on the planet whose material they are made from
 const isLocal=x=>x<1||(x>=100?Math.floor(x/100)-1===G.pi:curP.mat in SPEC[x].cost);
 function trim(keep,mod){const b=G.bd;if(!isLocal(b.x))b.x=0;const ok=()=>can(stats(b).cost);if(ok())return;if(keep!=='x')b.x=0;while(!ok()&&b.m.some(m=>m!==mod))b.m.splice(b.m.findIndex(m=>m!==mod),1);if(!ok()&&keep!=='h')b.h=0;if(!ok()&&keep!=='f')b.f=0;
  if(!keep){while(!ok()&&b.c>0)b.c--;b.m=b.m.slice(0,CASE[b.c].slots)}}
-function vBomb(){const b=G.bd,s=stats(b),k=keyOf(b),C=CASE[b.c];const max=Math.min(999,...Object.keys(s.cost).map(r=>Math.floor(G.res[r]/s.cost[r])));
- const afford=q=>can(stats({c:b.c,f:0,m:[],h:0,x:0,...q}).cost),pick=(a,L,cur,k)=>L.map((p,i)=>i===cur||afford({[k]:i})?o(a,i,i===cur,p,k==='c'?p.cost:per(p.cost)):'').join('');
- const ids=[];for(let n=0;n<(G.made[G.pi]||1);n++)ids.push(100+G.pi*100+n);const inv=ids.reverse().filter(x=>x!==b.x&&afford({x})).slice(0,12);if(b.x>=100)inv.unshift(b.x);
- const mods=C.slots?Object.keys(MOD).filter(m=>b.m.includes(m)||afford({m:[m]})).map(m=>o('mod',m,b.m.includes(m),MOD[m],per(MOD[m].cost))).join(''):'';
- function o(a,v,on,p,c){return`<button class="opt ${on?'on':''}" id="${a}${v}" data-a="${a}" data-v="${v}"><b>${p.n}${a==='spec'&&fresh_.has(+v)?' <span class="new">New</span>':''}</b><small>${p.d}</small><span class="cost">${costs(c)}</span></button>`}function per(c){return Object.fromEntries(Object.entries(c).map(([r,v])=>[r,Math.ceil(v*C.units)]))}
- return`<h2>Bomb workshop</h2><label for="bname">Name</label><input id="bname" maxlength="28" value="${esc(nameOf(k))}" autocomplete="off">${bombStats(s)}
- <h3>Cost</h3><div class="costs">${costs(s.cost,true)}</div><div class="row"><button class="go" id="b1" data-a="build" data-v="1" ${max<1?'disabled':''}>Build 1</button>${max>=5?'<button class="go" id="b5" data-a="build" data-v="5">Build 5</button>':''}${max>1?`<button class="go" id="bm" data-a="build" data-v="${max}">Max (${max})</button>`:''}</div><p>You have ${G.inv[k]||0} of these.</p>
- <h3>Casing</h3>${pick('case',CASE,b.c,'c')}<h3>Explosive</h3>${pick('fill',FILL,b.f,'f')}
- <h3>Shell material</h3>${pick('mat',MAT,b.h,'h')}<h3>Special</h3>${o('spec',0,!b.x,SPEC[0],{})}${inv.map(x=>o('spec',x,b.x===x,specOf(x),per(specOf(x).cost))).join('')}${SPEC.map((c,i)=>i&&(i===b.x||(isLocal(i)&&afford({x:i})))?o('spec',i,b.x===i,c,per(c.cost)):'').join('')}<p>${esc(curP.n)} has given you ${G.made[G.pi]||1} inventions so far. Keep dropping bombs to discover more. You can only build them here, so stock up before you leave.</p>
- ${mods?`<h3>Gadgets (${b.m.length} of ${C.slots})</h3>`+mods:''}<p>More parts show up here when you have the resources for them.</p>`}
-function vPlane(){fixLoad();const ok=planeOk(),L=lift(),w=lw(load),n=ln(load);
- let h=`<h2>Airplane hangar</h2>`;
- if(ok){h+=stat('Speed',eq('eng').speed,60,eq('eng').speed+'')+stat('Turning',eq('wing').turn,2.2,eq('wing').turn+'')+stat('Load',w,Math.max(L,1),w+'/'+L+' t')+stat('Bombs',n,eq('bay').cap,n+'/'+eq('bay').cap)
-  +`<div class="row"><button class="go" id="off" data-a="off" ${n?'':'disabled'} style="font-size:19px">${n?'Take off':'No bombs loaded'}</button></div><h3>Bombs on board</h3>`
-  +(keys().map((k,i)=>`<div class="step"><b>${esc(nameOf(k))} ${load[k]||0}/${G.inv[k]}</b><button id="lm${i}" data-a="less" data-v="${k}" aria-label="Load one less">−</button><button id="lp${i}" data-a="more" data-v="${k}" aria-label="Load one more">+</button></div>`).join('')||'<p>Build some bombs first.</p>')}
- else h+=`<p>Build a body, wings, an engine and a bomb bay to get airborne. You keep every part you build and can swap them any time.</p><p>Still needed: ${Object.keys(PART).filter(k=>G.eq[k]==null).map(k=>PART[k].n.toLowerCase()+' ('+PART[k].list[0].cost.s+' scrap)').join(', ')}.</p>`;
- h+=partList(PART);
- return h+paints()}
-function partList(P){let h='';for(const k in P){const L=P[k].list.map((p,i)=>{const own=G.own[k].includes(i);return!own&&!can(p.cost)?'':`<button class="opt ${G.eq[k]===i?'on':''} ${!own&&!can(p.cost)?'no':''}" id="${k}${i}" data-a="part" data-k="${k}" data-v="${i}"><b>${p.n}</b><small>${[p.speed&&'Speed '+p.speed,p.turn&&'Turning '+p.turn,P[k]===PART.body&&'Health '+PLANE_HP[i],p.lift&&'Lifts '+p.lift+' t',p.cap&&'Holds '+p.cap+' bombs',p.shield&&'Shield '+p.shield,p.v&&'Speed '+p.v,p.shots&&'Power '+p.dmg*p.shots,p.reach&&'Reach '+p.reach+' m'].filter(Boolean).join(', ')}</small><span class="cost">${own?(G.eq[k]===i?'Fitted':'Fit'):costs(p.cost,true)}</span></button>`}).join('');if(L)h+=`<h3>${P[k].n}</h3>`+L}
- return h+'<p>Better parts show up here when you have the resources for them.</p>'}
-const paints=()=>`<h3>Paint</h3><div class="sw">${PAINT.map((c,i)=>`<button id="pt${i}" data-a="paint" data-v="${c}" class="${c===G.paint?'on':''}" style="background:${c}" aria-label="Paint ${i+1}"></button>`).join('')}</div>`;
-function vShip(){const q=k=>SHIP[k].list[G.eq[k]];return`<h2>Spaceship dock</h2>`+stat('Shield',q('hull').shield,14,q('hull').shield)+stat('Speed',q('thr').v,165,q('thr').v)+stat('Power',q('gun').dmg*q('gun').shots,9,q('gun').dmg*q('gun').shots)+stat('Scoop',q('mag').reach,24,q('mag').reach+' m')
- +(won&&card?`<div class="row"><button class="go" id="lift" data-a="launch" style="font-size:19px">Launch to ${planetOf(G.pi+1).n}</button></div>`:`<p style="margin-top:10px">Destroy ${esc(curP.n)} completely, then fly this ship to the next planet. The debris field is full of loot.</p>`)+partList(SHIP)+paints()}
+// the strongest bomb you can pay for right now, that you can also carry
+function strongest(){const W=Math.max(HAND,lift());let best=null;for(let c=0;c<CASE.length;c++)if(CASE[c].w<=W)for(let f=0;f<FILL.length;f++)for(let h=0;h<MAT.length;h++){const q={c,f,h,m:[],x:0},s=stats(q);if(!can(s.cost))continue;const M=MAT[h],v=s.P*s.wr**2*s.dp*(1+(M.echo||0)+(M.shards||0)*.11+(M.gas||0)*.09+(h===3||h===4?.55:0));if(!best||v>best.v)best={v,q}}
+ if(!best)return null;const b=best.q;for(const m of['echo','magnet','fire','drill'])if(b.m.length<CASE[b.c].slots){b.m.push(m);if(!can(stats(b).cost))b.m.pop()}return b}
+function vBomb(){const b=G.bd,s=stats(b),k=keyOf(b),C=CASE[b.c],S=sub.bomb,max=Math.min(999,...Object.keys(s.cost).map(r=>Math.floor(G.res[r]/s.cost[r])));
+ const afford=q=>can(stats({c:b.c,f:0,m:[],h:0,x:0,...q}).cost),per=c=>Object.fromEntries(Object.entries(c).map(([r,v])=>[r,Math.ceil(v*C.units)]));
+ const o=(a,v,on,p,c,info)=>tile(a+v,`data-a="${a}" data-v="${v}"`,on,p.n,info,costs(c),a==='spec'&&fresh_.has(+v)?' <span class="new">New</span>':'');
+ let h='',d='';
+ if(S==='case'){h=CASE.map((p,i)=>i===b.c||afford({c:i})?o('case',i,i===b.c,p,p.cost,p.w<=HAND?'Throw or fly':'Plane only'):'').join('');d=C.d}
+ if(S==='fill'){h=FILL.map((p,i)=>i===b.f||afford({f:i})?o('fill',i,i===b.f,p,per(p.cost),'Blast x'+p.x):'').join('');d='A stronger explosive makes everything bigger.'}
+ if(S==='mat'){h=MAT.map((p,i)=>i===b.h||afford({h:i})?o('mat',i,i===b.h,p,per(p.cost)):'').join('');d=MAT[b.h].d}
+ if(S==='spec'){const ids=[];for(let n=0;n<(G.made[G.pi]||1);n++)ids.push(100+G.pi*100+n);const inv=ids.reverse().filter(x=>x!==b.x&&afford({x})).slice(0,12);if(b.x>=100)inv.unshift(b.x);
+  h=o('spec',0,!b.x,SPEC[0],{})+inv.map(x=>o('spec',x,b.x===x,specOf(x),per(specOf(x).cost))).join('')+SPEC.map((c,i)=>i&&(i===b.x||(isLocal(i)&&afford({x:i})))?o('spec',i,b.x===i,c,per(c.cost)):'').join('');d=b.x?specOf(b.x).d:'Special bombs can only be built on this planet, so stock up before you leave.'}
+ if(S==='mod'){h=C.slots?Object.keys(MOD).filter(m=>b.m.includes(m)||afford({m:[m]})).map(m=>o('mod',m,b.m.includes(m),MOD[m],per(MOD[m].cost))).join(''):'';d=!C.slots?'A TNT bundle has no room for gadgets. Pick a bigger casing.':b.m.length?b.m.map(m=>MOD[m].d).join('. '):`Pick up to ${C.slots}.`}
+ return(weak('bomb')||S==='case'?lvBar('bomb'):'')+segs([['case','Casing'],['fill','Boom'],['mat','Shell'],['spec','Special',[...fresh_].some(x=>afford({x}))],['mod','Gadgets']])
+ +`<div class="head"><input id="bname" aria-label="Bomb name" maxlength="28" value="${esc(nameOf(k))}" autocomplete="off"><button class="go" id="best" data-a="best">Strongest</button></div>`
+ +nums([['Blast','x'+bl(s.P)],['Width',Math.round(s.R*2)+' m'],['Depth',Math.round(s.D)+' m'],['Weight',s.w+' t']])
+ +(h?tiles(h):'')+`<p class="desc">${esc(d)}</p>`
+ +foot(`<div class="costs">${costs(s.cost,true)}<span class="have">You have ${G.inv[k]||0}</span></div><div class="row"><button class="go" id="b1" data-a="build" data-v="1" ${max<1?'disabled':''}>Build 1</button>${max>=5?'<button class="go" id="b5" data-a="build" data-v="5">Build 5</button>':''}${max>1?`<button class="go" id="bm" data-a="build" data-v="${max}">Max (${max})</button>`:''}</div>`)}
+// the best set of parts you can pay for: fills empty slots first, then upgrades from the top down
+function plan(P){const B={...G.res},cur={},buy={},ok=c=>Object.keys(c).every(r=>B[r]>=c[r]),add=(c,n)=>{for(const r in c)B[r]-=c[r]*n};
+ for(const k in P){cur[k]=G.eq[k]??-1;if(cur[k]<0&&(G.own[k].includes(0)||ok(P[k].list[0].cost))){cur[k]=0;if(!G.own[k].includes(0)){add(P[k].list[0].cost,1);buy[k]=0}}}
+ for(let i=4;i>0;i--)for(const k in P){const p=P[k].list[i];if(!p||cur[k]<0||i<=cur[k])continue;const old=buy[k]!=null?P[k].list[buy[k]].cost:null;if(G.own[k].includes(i)){if(old)add(old,-1);delete buy[k];cur[k]=i;continue}
+  if(old)add(old,-1);if(ok(p.cost)){add(p.cost,1);buy[k]=i;cur[k]=i}else if(old)add(old,1)}
+ const cost={};for(const k in buy)for(const r in P[k].list[buy[k]].cost)cost[r]=(cost[r]||0)+P[k].list[buy[k]].cost[r];
+ return{cur,buy,cost,any:Object.keys(P).some(k=>cur[k]>=0&&cur[k]!==(G.eq[k]??-1))}}
+const upBtn=(P,name)=>{const q=plan(P);return q.any?`<button class="go up" id="up" data-a="up">${name} <span class="costs">${costs(q.cost)}</span></button>`:''};
+const info=(P,k,p,i)=>[p.speed&&'Speed '+p.speed,p.turn&&'Turn '+p.turn,P===PART&&k==='body'&&'Health '+PLANE_HP[i],p.lift&&'Lifts '+p.lift+' t',p.cap&&p.cap+' bombs',p.shield&&'Shield '+p.shield,p.v&&'Speed '+p.v,p.shots&&'Power '+p.dmg*p.shots,p.reach&&'Reach '+p.reach+' m'].filter(Boolean).join(', ');
+const partTiles=(P,k)=>{const h=P[k].list.map((p,i)=>{const own=G.own[k].includes(i);return!own&&!can(p.cost)?'':tile(k+i,`data-a="part" data-k="${k}" data-v="${i}"`,G.eq[k]===i,p.n,info(P,k,p,i),own?(G.eq[k]===i?'Fitted':'Yours'):costs(p.cost))}).join('');return(h?tiles(h):'')+'<p class="desc">Better parts show up when you have the resources.</p>'};
+const paints=()=>`<div class="sw">${PAINT.map((c,i)=>`<button id="pt${i}" data-a="paint" data-v="${c}" class="${c===G.paint?'on':''}" style="background:${c}" aria-label="Paint ${i+1}"></button>`).join('')}</div>`;
+function vPlane(){fixLoad();const ok=planeOk(),L=lift(),w=lw(load),n=ln(load),S=sub.plane;
+ let h=(ok?lvBar('plane'):'')+segs([['go','Fly'],['body','Body'],['wing','Wings'],['eng','Engine'],['bay','Bay'],['paint','Paint']]);
+ if(ok)h+=nums([['Speed',eq('eng').speed],['Turning',eq('wing').turn],['Health',PLANE_HP[G.eq.body]+Math.floor((G.lv.plane-1)/2)],['Load',w+'/'+L+' t'],['Bombs',n+'/'+eq('bay').cap]]);
+ if(S==='paint')h+=paints();else if(S!=='go')h+=partTiles(PART,S);
+ else{h+=upBtn(PART,ok?'Fit better parts':'Build plane parts');
+  if(!ok)h+=`<p>You need four parts to get airborne. You keep every part you build.</p><p>Still needed: ${Object.keys(PART).filter(k=>G.eq[k]==null).map(k=>PART[k].n.toLowerCase()+' ('+PART[k].list[0].cost.s+' scrap)').join(', ')}.</p>`;
+  else h+=keys().map((k,i)=>`<div class="step"><b>${esc(nameOf(k))} ${load[k]||0}/${G.inv[k]}</b><button id="lm${i}" data-a="less" data-v="${k}" aria-label="Load one less">−</button><button id="lp${i}" data-a="more" data-v="${k}" aria-label="Load one more">+</button></div>`).join('')||'<p>Build some bombs first.</p>'}
+ return h+(ok?foot(`<div class="row"><button class="go big" id="off" data-a="off" ${n?'':'disabled'}>${n?(weak('plane')?'Risk it: take off':'Take off'):'No bombs loaded'}</button>${manual?'<button class="go" id="fillup" data-a="fillup">Fill up</button>':''}</div>`):'')}
+function vShip(){const q=k=>SHIP[k].list[G.eq[k]],S=sub.ship;return lvBar('ship')+segs([['hull','Hull'],['thr','Jets'],['gun','Blaster'],['mag','Scoop'],['paint','Paint']])
+ +nums([['Shield',q('hull').shield+Math.floor((G.lv.ship-1)/2)],['Speed',q('thr').v],['Power',q('gun').dmg*q('gun').shots],['Scoop',q('mag').reach+' m']])+(S==='paint'?paints():partTiles(SHIP,S))
+ +foot(upBtn(SHIP,'Fit better parts')+(won&&card?`<div class="row"><button class="go big" id="lift" data-a="launch">${weak('ship')?'Risk it: launch':'Launch to '+planetOf(G.pi+1).n}</button></div>`:`<p class="desc">Destroy ${esc(curP.n)}, then fly this ship to the next planet.</p>`))}
 let shown='';function preview(){const k=tab==='bomb'?'b'+keyOf(G.bd):tab+JSON.stringify(G.eq)+G.paint;if(k===shown)return;shown=k;spinY=.6;while(holder.children.length)free(holder.children[0]);
  const m=tab==='bomb'?bombModel(G.bd):tab==='ship'?shipModel(G.eq,G.paint):planeModel(G.eq,G.paint);m.scale.setScalar(tab==='bomb'?1.35:tab==='ship'?[1.5,1.15,1.05,.95][G.eq.hull]:.95-(G.eq.wing===4?.35:0));if(tab==='bomb')m.rotation.x=-.25;holder.add(m);holder.m=m}
 // ---------- hide the menu: swipe it down (or tap the handle), swipe up to bring it back
@@ -268,9 +300,14 @@ let pickHtml='';function vPick(){const on=G.min&&mode==='shop'&&tab==='drop'&&!w
 $('tabs').onclick=e=>{if(performance.now()-swiped<300)return;const b=e.target.closest('button');if(b){setMin(false);tab=b.dataset.tab;if(tab==='bomb')trim();$('body').scrollTop=0;target.visible=false;ui()}};
 $('body').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const{a,v,k}=b.dataset;
  if(a!=='wipe')wipe=false;
+ if(a==='sub'){sub[tab]=v;$('body').scrollTop=0}
+ if(a==='best'){const q=strongest();if(q){G.bd=q;note('Picked the strongest bomb you can carry')}else note('Collect more resources first')}
+ if(a==='up'){const P=tab==='ship'?SHIP:PART,q=plan(P);if(can(q.cost)){pay(q.cost);for(const z in q.buy)G.own[z].push(q.buy[z]);for(const z in P)if(q.cur[z]>=0)G.eq[z]=q.cur[z];manual=false;tone(200,800,.25,.14)}}
+ if(a==='fillup')manual=false;
+ if(a==='lv'){const c=LEVEL.price(v,G.lv[v]+1);if(can(c)){pay(c);G.lv[v]++;tone(300,600,.15,.14);tone(600,1200,.25,.14,'triangle',.12);note(LVN[v]+' upgraded to level '+G.lv[v]);if(won&&card)winCard()}}
  if(a==='sel')G.sel=v;if(a==='tab'){tab=v;$('body').scrollTop=0}
  if(a==='quick'){pay(stats(parse(TNT)).cost);G.inv[TNT]=(G.inv[TNT]||0)+1;G.sel=TNT;tone(300,600,.12,.12)}
- if(a==='case'){G.bd.c=+v;G.bd.m=G.bd.m.slice(0,CASE[v].slots);trim('c')}if(a==='fill'){G.bd.f=+v;trim('f')}if(a==='mat'){G.bd.h=+v;trim('h')}if(a==='spec'){G.bd.x=+v;trim('x')}
+ if(a==='case'){G.bd.c=+v;G.bd.m=G.bd.m.slice(0,CASE[v].slots);trim('c')}if(a==='fill'){G.bd.f=+v;trim('f')}if(a==='mat'){G.bd.h=+v;trim('h')}if(a==='spec'){fresh_.delete(+v);G.bd.x=+v;trim('x')}
  if(a==='mod'){const i=G.bd.m.indexOf(v);if(i>=0)G.bd.m.splice(i,1);else{if(G.bd.m.length>=CASE[G.bd.c].slots)G.bd.m.shift();G.bd.m.push(v);trim('m',v)}}
  if(a==='build'){const q=keyOf(G.bd),c=stats(G.bd).cost;if(+v>0&&can(c,+v)){pay(c,+v);G.inv[q]=(G.inv[q]||0)+ +v;if(CASE[G.bd.c].w<=HAND)G.sel=q;tone(260,520,.12,.14);tone(520,780,.12,.12,'triangle',.1);note(`Built ${v} ${nameOf(q)}`)}}
  if(a==='part'){const p=(PART[k]||SHIP[k]).list[v];if(!G.own[k].includes(+v)){if(!can(p.cost)){note('Need more: '+Object.keys(p.cost).filter(r=>G.res[r]<p.cost[r]).map(r=>fmt(Math.ceil(p.cost[r]-G.res[r]))+' '+RES[r][0].toLowerCase()).join(', '));return}pay(p.cost);G.own[k].push(+v);tone(200,800,.25,.14)}G.eq[k]=+v;manual=false}
@@ -292,7 +329,7 @@ for(const n of['pointerdown','keydown'])addEventListener(n,e=>{if(e.isTrusted&&u
 const inBody=()=>{const a=document.activeElement;return a&&a.tagName==='BUTTON'&&$('body').contains(a)?a:null};
 function navTo(dx,dy){if(G.min)setMin(false);const L=[...$('body').querySelectorAll('button:not(:disabled)')];if(!L.length)return;const cur=inBody();let best=null;
  if(cur){const c=cur.getBoundingClientRect(),cx=c.left+c.width/2,cy=c.top+c.height/2;let bs=1e9;for(const e of L){if(e===cur)continue;const q=e.getBoundingClientRect(),x=q.left+q.width/2-cx,y=q.top+q.height/2-cy,m=dx?x*dx:y*dy,o=Math.abs(dx?y:x);if(m<5||(dx&&o>20))continue;const v=m+o*.3;if(v<bs){bs=v;best=e}}}
- else best=L[clamp(padIdx,0,L.length-1)];
+ else best=(!padIdx&&(dx||dy)&&$('body').querySelector('.foot .row .go:not(:disabled)'))||L[clamp(padIdx,0,L.length-1)];
  if(best){best.focus({preventScroll:true});best.scrollIntoView({block:'nearest'});const b=$('body');if(L.indexOf(best)===0)b.scrollTop=0;padIdx=L.indexOf(best)}}
 function setTab(d){const t=['drop','bomb','plane','ship'];tab=t[(t.indexOf(tab)+d+4)%4];if(tab==='bomb')trim();document.activeElement?.blur?.();padIdx=0;$('body').scrollTop=0;target.visible=false;tone(500,600,.05,.06);ui();if(tab!=='drop')navTo(0,1)}
 function pollPad(dt){let ps;try{ps=navigator.getGamepads?[...navigator.getGamepads()]:[]}catch(e){padBlocked=true;return}
@@ -306,7 +343,7 @@ function pollPad(dt){let ps;try{ps=navigator.getGamepads?[...navigator.getGamepa
   if(mode==='fly'&&fl){const k=Object.keys(fl.load),i=k.indexOf(fl.cur);if(k.length&&(hit_(4)||hit_(5))){fl.cur=k[(i+(now[5]?1:-1)+k.length)%k.length];ui()}if(hit_(3))dropAll();if(hit_(1))land()}
   else if(mode==='space'&&hit_(9))arrive(false)}
  else{if(hit_(2))setMin(!G.min);if(hit_(4))setTab(-1);if(hit_(5))setTab(1);
-  if(won&&card&&tab!=='ship'){if(hit_(0)||hit_(9))launch()}
+  if(won&&card&&tab!=='ship'){if(hit_(0)||hit_(9))board()}
   else{const menu=tab!=='drop',nx=dx||(menu&&Math.abs(x)>.6?Math.sign(x):0),ny=dy||(menu&&Math.abs(y)>.6?Math.sign(y):0);
    if(nx||ny){repT-=dt;if(repT<=0){repT=repT<-90?.38:.13;navTo(ny?0:nx,ny)}}else repT=-99;
    if(!menu&&!won){if(x||y||x2){turn(-(x+x2)*dt*1.5,y*dt*1.3);lastDrag=performance.now();if((x||y)&&inBody())document.activeElement.blur()}orbit.dist=clamp(orbit.dist*(1+y2*dt),190,520);hover=pickAt(0,0)}
@@ -344,5 +381,5 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  renderer.render(scene,cam)}
 $('app').classList.toggle('min',!!G.min);setPlanet();G.made[G.pi]=G.made[G.pi]||1;if(G.space){won=card=true;planet.visible=clouds.visible=false;for(const k in pm)pm[k].visible=false;winCard()}
 resize();resize.on=true;ui();requestAnimationFrame(frame);
-window.game={get mode(){return mode},get card(){return card},get G(){return G},get fl(){return fl},get busy(){return busy},ui,step,throwAt,takeoff,dropFly,dropAll,sh,missiles,alive,RULES,integrity,stats,parse,tab:t=>{tab=t;ui()}};
+window.game={need,weak,LEVEL,launch,arrive,get mode(){return mode},get card(){return card},get G(){return G},get fl(){return fl},get busy(){return busy},ui,step,throwAt,takeoff,dropFly,dropAll,sh,missiles,alive,RULES,integrity,stats,parse,tab:t=>{tab=t;ui()}};
 }

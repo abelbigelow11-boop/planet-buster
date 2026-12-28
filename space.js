@@ -28,7 +28,7 @@ const Space=(()=>{
  return{scene:sc,get st(){return st},
   start(o){const h=SHIP.hull.list[o.eq.hull],m=shipModel(o.eq,o.paint);
    for(const p of[solid,fire])for(const q of p.a)if(q)q.t=q.life;sc.add(solid.m,fire.m);
-   st={...o,cols:[o.from.col[2],o.from.col[0],'#6a4a58','#8a5a4a','#c4552a'],mat:o.from.mat,ship:m,x:0,y:0,vx:0,vy:0,dist:0,next:60,obj:[],late:[],shots:[],shield:h.shield,max:h.shield,safe:0,cool:0,got:{},t:0,V:SHIP.thr.list[o.eq.thr].v,gunP:SHIP.gun.list[o.eq.gun],reach:SHIP.mag.list[o.eq.mag].reach,globe:globe(o.to),shake:0,over:false};
+   st={...o,cols:[o.from.col[2],o.from.col[0],'#6a4a58','#8a5a4a','#c4552a'],mat:o.from.mat,ship:m,x:0,y:0,vx:0,vy:0,dist:0,next:60,obj:[],late:[],shots:[],shield:o.weak?1:h.shield+(o.bonus||0),max:o.weak?1:h.shield+(o.bonus||0),safe:0,cool:0,got:{},t:0,V:SHIP.thr.list[o.eq.thr].v,gunP:SHIP.gun.list[o.eq.gun],reach:SHIP.mag.list[o.eq.mag].reach,globe:globe(o.to),shake:0,over:false};
    sc.add(m,st.globe);st.globe.scale.setScalar(1);for(let z=90;z<300;z+=45)wave(z)},
   // x and y are -1..1 (right and up are positive)
   step(dt,x,y,fire_){const s=st;if(!s)return;s.t+=dt;const left=TRIP-s.dist,V=s.V*Math.min(1,.25+s.t*.6);s.dist+=V*dt;
@@ -37,13 +37,14 @@ const Space=(()=>{
    lines.position.z=-(s.dist*1.4%LEN)-40;
    s.globe.position.set(-60*clamp(left/TRIP,0,1),30*clamp(left/TRIP,0,1),Math.max(190,190+left*.5));s.globe.rotation.y+=dt*.05;
    if(s.dist>s.next&&left>420){s.next+=46;wave(310)}
+   if(s.weak&&s.dist>TRIP*.42&&!s.over){s.shield=0;s.shake=2.5;for(let i=0;i<5;i++)burst({p:new V3(s.x,s.y,2),r:3},0);s.on('hurt')} // too weak for this trip
    s.cool-=dt;if(fire_&&s.cool<=0){s.cool=.2;const n=s.gunP.shots;for(let i=0;i<n;i++){const m=mesh(along(cyl(.22,.22,4,5)),new T.MeshBasicMaterial({color:['#ffe27a','#5fe3ff','#9bf03f','#ff7df0'][s.eq.gun]}),s.x+(i-(n-1)/2)*3,s.y-.3,4,sc);s.shots.push({m,z:4,hit:false})}s.on('shoot')}
    for(const b of s.shots){b.m.position.z+=230*dt;if(b.m.position.z>240)b.hit=true}
    for(const o of s.obj){o.p.z-=V*dt;if(o.v){o.p.addScaledVector(o.v,dt);o.m.rotation.x+=o.w.x*dt;o.m.rotation.y+=o.w.y*dt}else o.m.rotation.y+=dt*3;
     const dx=s.x-o.p.x,dy=s.y-o.p.y,q=Math.hypot(dx,dy);
     if(o.kind==='loot'){if(o.p.z<45&&o.p.z>-6&&q<s.reach+10&&q>.1){const k=Math.min(1,dt*(q<s.reach?9:1));o.p.x+=dx*k;o.p.y+=dy*k}
      if(Math.abs(o.p.z)<4&&q<3+s.reach*.4){o.dead=1;const a={s:60,p:42,c:7,u:2}[o.k]||6,n=a*s.from.loot;s.got[o.k]=(s.got[o.k]||0)+n;s.on('loot',o.k,n,o.p)}}
-    else{for(const b of s.shots)if(!b.hit&&Math.abs(b.m.position.z-o.p.z)<o.r+4&&Math.hypot(b.m.position.x-o.p.x,b.m.position.y-o.p.y)<o.r+1.1){b.hit=true;o.hp-=s.gunP.dmg;puff(fire,{p:b.m.position.clone(),v:new V3(0,0,-20),s:1.2,life:.25,c:'#fff'});
+    else{for(const b of s.shots)if(!b.hit&&Math.abs(b.m.position.z-o.p.z)<o.r+4&&Math.hypot(b.m.position.x-o.p.x,b.m.position.y-o.p.y)<o.r+1.1){b.hit=true;o.hp-=s.weak?.05:s.gunP.dmg;puff(fire,{p:b.m.position.clone(),v:new V3(0,0,-20),s:1.2,life:.25,c:'#fff'});
       if(o.hp<=0&&!o.dead){o.dead=1;burst(o,V);s.on('rock');const n=o.r>4?3:1;for(let i=0;i<n;i++)s.late.push([o.p.clone().add(new V3((i-(n-1)/2)*4,0,0)),pickK()])}}
      if(!o.dead&&Math.abs(o.p.z)<o.r+1.5&&q<o.r+1.1&&s.safe<=0){o.dead=1;burst(o,V);s.shield--;s.safe=1.3;s.shake=1.6;s.on('hurt')}}
     if(o.p.z<-45)o.dead=1;o.m.position.copy(o.p)}
