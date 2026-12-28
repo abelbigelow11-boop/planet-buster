@@ -102,5 +102,5 @@ const PNAME=[['Wobble','Fizz','Crumble','Zog','Blip','Snorkel','Grumble','Pickle
 const PSTYLE=['','holes','stripes','plates','tiles',''],PDECO=['','cheese','grave','antenna','disco','palm','mushroom','spike'],pmemo={};
 function planetOf(i){if(i<PLANETS.length)return PLANETS[i];if(pmemo[i])return pmemo[i];
  const k=i-PLANETS.length,r=n=>h3(i,n,77),H=r(1)*360,H2=H+90+r(2)*180,H3=H+r(3)*360,c=(h,s,l)=>`hsl(${Math.round(h%360)},${s}%,${l}%)`,A=PNAME[0],B=PNAME[1],dark=r(4)<.3,L=dark?-22:0;
- return pmemo[i]={n:A[k*7%25]+B[k*5%24]+(k>=600?' '+(Math.floor(k/600)+1):''),mat:PLANETS[(k*5+Math.floor(k/12))%PLANETS.length].mat,sky:c(H,45,dark?16:36),style:PSTYLE[(k*5+2)%6],deco:PDECO[(k*3+1)%8],hard:18*1.05**(k+1),loot:46*1.08**(k+1),sea:-.3+r(5)*.5,
+ return pmemo[i]={no:i,n:A[k*7%25]+B[k*5%24]+(k>=600?' '+(Math.floor(k/600)+1):''),mat:PLANETS[(k*5+Math.floor(k/12))%PLANETS.length].mat,sky:c(H,45,dark?16:36),style:PSTYLE[(k*5+2)%6],deco:PDECO[(k*3+1)%8],hard:18*1.05**(k+1),loot:46*1.08**(k+1),sea:-.3+r(5)*.5,
   col:[c(H,75,52+L/2),c(H2,70,78+L),c(H2,55+r(6)*30,55+L),c(H2+25,50,38+L/2),c(H3,70,88+L),c(H3,65,50)]}}

@@ -45,32 +45,46 @@ function place(m,d,h,fw){m.position.copy(d).multiplyScalar(Math.max(ground(d),60
 function invent(){const w=clamp(1+Math.floor(G.drops/4+(1-integrity())*12.5),1,99),o=G.made[G.pi]||0;if(w>o){G.made[G.pi]=w;fresh_.add(100+G.pi*100+w-1);note('New invention: '+specOf(100+G.pi*100+w-1).n+(can(stats({c:0,f:0,m:[],h:0,x:100+G.pi*100+w-1}).cost)?'. Find it in the Bombs tab':''));tone(700,1400,.18,.1)}}
 const fresh_=new Set();
 // ---------- the planet fights back
-const missiles=[],sh={up:false,hp:0,max:1,down:0,flash:0,seen:false};let warned=false;
+const missiles=[];let warned=false;
 const alive=k=>props.filter(o=>o.k===k&&!o.dead),dmgNow=()=>1-integrity();
 function clearMissiles(){for(const m of missiles)free(m.m);missiles.length=0}
 function resetDefence(){clearMissiles();Object.assign(sh,{up:false,hp:0,down:0,flash:0,seen:false});dome.visible=false;warned=false}
-function raise(){sh.up=true;sh.max=sh.hp=RULES.shieldHp(curP.hard,dmgNow());const c=RES[curP.mat][1];domeMat.uniforms.c.value.set(c);domeNet.material.color.set(c);tone(120,700,.9,.14);note(sh.seen?'The shield is back up! Bomb the glowing generators to stop it for good':curP.n+' raised a shield! Hit it until it shatters, then bomb the glowing generators');sh.seen=true}
-function shieldHit(f,d){const P=stats(f.b).P*(f.b.x?2:1),R=clamp(7*Math.cbrt(P/curP.hard),4,40),at=d.clone().multiplyScalar(SHIELD_R);sh.hp-=P;sh.flash=1;G.n++;dirty=true;airBoom(at,clamp(R*.3,1.5,9));sBoom(R*.7);tone(900,300,.3,.12,'square');shake=Math.max(shake,mode==='fly'?.6:1);
+function raise(){const S=shieldNow();sh.up=true;sh.t=1;sh.n=0;sh.max=sh.hp=RULES.shieldHp(curP.hard,dmgNow())*S.hp;const c=RES[shieldKey()][1];domeMat.uniforms.s.value=S.style;domeMat.uniforms.h.value=holeDirs;domeNet.visible=S.style===0||S.style===3;domeMat.uniforms.c.value.set(c);domeNet.material.color.set(c);tone(120,700,.9,.14);note((sh.seen?'The '+S.n.toLowerCase()+' is back up! ':S.n+'! ')+S.d);sh.seen=true}
+function shieldHit(f,d,tr=1){const P=stats(f.b).P*(f.b.x?2:1),R=clamp(7*Math.cbrt(P/curP.hard),4,40),at=d.clone().multiplyScalar(SHIELD_R);{let q=P*tr;if(shieldKey()==='amb'){const third=sh.max/3,left=sh.hp-Math.floor((sh.hp-1e-6)/third)*third;q=Math.min(q,left)}sh.hp-=q;if(sh.hp<sh.max*1e-4)sh.hp=0}sh.quiet=0;sh.flash=tr>=3?1.6:tr>=1?1:.4;if(performance.now()>noteT)note(tr>=3?'Super effective!':tr===0?'Swallowed! Every second bomb disappears':tr<1?'Not very effective. '+shieldNow().d:'');
+ if(shieldKey()==='gli'&&fl&&missiles.length<14)fire1(at,d,WEAPONS.gli,'gli',{ph:0});G.n++;dirty=true;airBoom(at,clamp(R*.3,1.5,9));sBoom(R*.7);tone(900,300,.3,.12,'square');shake=Math.max(shake,mode==='fly'?.6:1);
  const r=rings[rn++%10];r.t=0;r.r=R*1.8;r.m.visible=true;r.m.position.copy(at);r.m.quaternion.setFromUnitVectors(FZ,d);
  const q=P**.73*curP.loot,l={s:4*q,p:5*q};gain(l);pop({p:at.clone()},l);
- if(sh.hp<=0){sh.up=false;sh.down=DOWN_TIME;flash(.5);rumble(700,1);for(let i=0;i<6;i++)tone(1800-i*220,200,.35,.07,'triangle',i*.05);for(let i=0;i<150;i++){const v=new V3().randomDirection();puff(fire,{p:v.clone().multiplyScalar(SHIELD_R),v:v.clone().multiplyScalar(6+Math.random()*16),s:1+Math.random()*2.4,life:.8+Math.random(),c:i%3?RES[curP.mat][1]:'#fff'})}note('Shield shattered! It comes back in '+DOWN_TIME+' seconds unless you destroy the generators')}uiT=9}
-function launchMissile(){const p=planePos(),L=alive('gun').map(o=>({o,at:o.d.clone().multiplyScalar(ground(o.d)+4)})).filter(q=>{const v=q.at.clone().sub(p),l=v.length();return l<130&&l>30&&v.dot(fl.f)>l*-.1});if(!L.length)return false;
- const q=L[Math.random()*L.length|0],m=missileModel();m.position.copy(q.at);scene.add(m);missiles.push({m,t:0,dir:q.o.d.clone(),smoke:0});tone(200,900,.5,.12,'sawtooth');airBoom(q.at,1);if(!warned){warned=true;note('Missile! Swerve when it gets close, and bomb the red launchers')}return true}
-function planeHit(m){fl.hp--;fl.safe=1.2;airBoom(m.m.position,3);sBoom(26);flash(.35);shake=2.2;rumble(450,1);uiT=9;
- if(fl.hp<=0){airBoom(planePos(),6);sBoom(60);let lost=0;for(const k in fl.load){const n=Math.ceil(fl.load[k]/2);lost+=n;fl.load[k]-=n}land();note('Shot down!'+(lost?` You lost ${lost} bomb${lost>1?'s':''}.`:'')+' Dodge the missiles or fit a tougher body')}}
+ if(sh.hp<=0){sh.up=false;sh.down=DOWN_TIME;flash(.5);rumble(700,1);for(let i=0;i<6;i++)tone(1800-i*220,200,.35,.07,'triangle',i*.05);for(let i=0;i<150;i++){const v=new V3().randomDirection();puff(fire,{p:v.clone().multiplyScalar(SHIELD_R),v:v.clone().multiplyScalar(6+Math.random()*16),s:1+Math.random()*2.4,life:.8+Math.random(),c:i%3?RES[curP.mat][1]:'#fff'})}if(shieldKey()==='stk'){for(let i=0;i<9;i++){queue.push({d:new V3().randomDirection(),P:7*curP.hard,t:.3+i*.13,mult:1,c:'#a9c24a'});busy++}}note('Shield shattered! It comes back in '+DOWN_TIME+' seconds unless you destroy the generators')}uiT=9}
+function fire1(at,dir,w,k,o={}){const m=shotModel(k,o.spark);m.position.copy(at);scene.add(m);missiles.push({m,w,k,t:0,dir:dir.clone().normalize(),smoke:0,life:w.life||6,...o})}
+function launchMissile(){const w=weaponNow(),k=curP.mat,p=planePos(),L=alive('gun').map(o=>({o,at:o.d.clone().multiplyScalar(ground(o.d)+4)})).filter(q=>{const v=q.at.clone().sub(p),l=v.length();return l<130&&l>30&&v.dot(fl.f)>l*-.1});if(!L.length)return false;
+ const q=L[Math.random()*L.length|0];for(let i=0;i<w.n_;i++){const x=i-(w.n_-1)/2;fire1(q.at,q.o.d,w,k,{fan:(w.fan||0)*x,ph:Math.random()*6,...(w.park?{goal:fl.d.clone().applyAxisAngle(fl.d.clone().cross(fl.f).normalize(),eq('eng').speed*2.6/(R0+fl.alt)).applyAxisAngle(fl.f,(Math.random()-.5)*.17).multiplyScalar(R0+fl.alt)}:{})})}
+ tone(200,900,.5,.12,'sawtooth');airBoom(q.at,1);if(!warned){warned=true;note(w.n+'! '+w.d)}return true}
+function planeHit(m){fl.hp--;fl.safe=1.2;airBoom(m.m.position,3);sBoom(26);flash(.35);shake=2.2;rumble(450,1);uiT=9;const x=m.w.fx;if(EFFECT[x]){fl.fx=x;fl.fxT=EFFECT[x][1];note(EFFECT[x][0])}else if(x==='loose'&&fl.cur&&!fl.dump){letGo(true);note('A bomb shook loose!')}
+ if(fl.hp<=0){airBoom(planePos(),6);sBoom(60);let lost=0;for(const k in fl.load){const n=Math.ceil(fl.load[k]/2);lost+=n;fl.load[k]-=n}land();note('Shot down!'+(lost?` You lost ${lost} bomb${lost>1?'s':''}.`:'')+' Dodge the '+m.w.n.toLowerCase()+' or fit a tougher body')}}
 function stepDefence(dt){if(won){dome.visible=false;return}const D=dmgNow(),active=mode==='fly'||(mode==='shop'&&tab==='drop');
  if(!sh.up&&active){sh.down-=dt;if(sh.down<=0&&RULES.shieldOn(G.pi,D)&&alive('gen').length)raise()}
  if(sh.up&&!alive('gen').length){sh.up=false;sh.down=1e9}
- dome.visible=sh.up;if(sh.up){sh.flash=Math.max(0,sh.flash-dt*2.5);domeMat.uniforms.f.value=sh.flash;domeMat.uniforms.k.value=clamp(sh.hp/sh.max,0,1);domeNet.material.opacity=.07+.2*sh.hp/sh.max+sh.flash*.4;domeNet.rotation.y+=dt*.05}
+ dome.visible=sh.up;if(sh.up){sh.flash=Math.max(0,sh.flash-dt*2.5);sh.t+=dt;sh.quiet=(sh.quiet||0)+dt;if(shieldKey()==='goo'&&sh.quiet>5)sh.hp=Math.min(sh.max,sh.hp+sh.max*.01*dt);domeMat.uniforms.t.value=sh.t;const gh=domeMat.uniforms.a.value=.12+.88*ghostly();domeMat.uniforms.f.value=sh.flash;domeMat.uniforms.k.value=clamp(sh.hp/sh.max,0,1);domeNet.material.opacity=(.07+.2*sh.hp/sh.max+sh.flash*.4)*gh;domeNet.rotation.y+=dt*.05}
  if(!fl)return;fl.safe-=dt;
- if(RULES.missilesOn(G.pi,D)&&wide<=0&&fl.t>4&&fl.cur){fl.gun-=dt;if(fl.gun<=0&&missiles.length<RULES.most(G.pi))fl.gun=launchMissile()?RULES.every(G.pi):.6}
- const p=planePos(),sp=eq('eng').speed*1.12+9,turn_=RULES.turn(G.pi);
- for(let i=missiles.length-1;i>=0;i--){const m=missiles[i];if(!m)continue;m.t+=dt;const o=m.m.position,to=p.clone().sub(o),l=to.length(),want=to.clone().addScaledVector(fl.f,Math.min(l/(sp*1.3),1.6)*eq('eng').speed).normalize();if(m.t>.8&&m.dir.dot(to)<0)m.lost=true; // flew past: it can't find you again
-  const a=m.dir.angleTo(want);if(m.t>.35&&a>1e-3&&!m.lost&&!(m.near||=l<RULES.commit(G.pi)&&m.t>.9))m.dir.lerp(want,Math.min(1,turn_*(m.t<1.4?2:1)*dt/a)).normalize();o.addScaledVector(m.dir,sp*dt);m.m.lookAt(o.clone().add(m.dir));
-  if((m.smoke-=dt)<=0){m.smoke=.05;puff(solid,{p:o.clone().addScaledVector(m.dir,-2),v:new V3(),s:.75,life:.7,c:'#e9e2e6'})}
-  const hitP=l<3.4,gone=m.t>6||(m.lost&&l>45)||o.length()<ground(o.clone().normalize());if(!hitP&&!gone)continue;
-  missiles.splice(i,1);if(hitP&&fl.safe<=0&&wide<=0){planeHit(m);free(m.m);if(!fl)return}else{airBoom(o,1.8);free(m.m)}}
- if(missiles.length){fl.beep=(fl.beep||0)-dt;const n=Math.min(...missiles.map(m=>m.m.position.distanceTo(p)));if(fl.beep<=0){fl.beep=clamp(n/110,.12,.7);tone(1250,1250,.05,.05,'square')}}}
+ if(RULES.missilesOn(G.pi,D)&&wide<=0&&fl.t>4&&fl.cur){fl.gun-=dt;if(fl.gun<=0&&missiles.filter(m=>!m.spark).length<RULES.most(G.pi)*weaponNow().n_)fl.gun=launchMissile()?RULES.every(G.pi)*(weaponNow().park?1.7:1):.6}
+ const p=planePos(),base=eq('eng').speed*1.12+9;
+ for(let i=missiles.length-1;i>=0;i--){const m=missiles[i];if(!m)continue;const w=m.w,o=m.m.position,sp=base*w.spd*(m.spark?1.1:1);m.t+=dt;const to=p.clone().sub(o),l=to.length();
+  if(m.goal){const g=m.goal.clone().sub(o),gl=g.length();if(gl>1.5&&!m.set){m.dir.copy(g.normalize());o.addScaledVector(m.dir,Math.min(gl,sp*dt))}else m.set=true;m.m.rotation.y+=dt*(w.pull?5:.6);m.m.scale.setScalar(Math.min(1,.25+m.t*.9)*clamp((m.life-m.t)*2,.01,1));
+   if(w.pull&&m.set&&l<48){fl.d.addScaledVector(o.clone().sub(p).normalize().projectOnPlane(fl.d),dt*.12*(1-l/48)).normalize();fl.f.projectOnPlane(fl.d).normalize()}}
+  else if(m.spark)o.addScaledVector(m.dir,sp*dt);
+  else{const want=to.clone().addScaledVector(fl.f,Math.min(l/(sp*1.3),1.6)*eq('eng').speed).normalize();if(m.fan)want.applyAxisAngle(fl.d,m.fan);
+   if(m.t>.8&&m.dir.dot(to)<0){if(w.again)m.near=l<60;else m.lost=true}
+   const a=m.dir.angleTo(want);if(m.t>.35&&a>1e-3&&!m.lost&&!(m.near=(w.again&&!m.near?false:m.near)||l<w.commit&&m.t>(w.lock||.9)))m.dir.lerp(want,Math.min(1,w.turn*(m.t<1.4?2:1)*dt/a)).normalize();
+   if(w.again&&l>60)m.near=false;
+   o.addScaledVector(m.dir,sp*dt);if(w.zig)o.addScaledVector(m.dir.clone().cross(fl.d).normalize(),Math.cos(m.t*5+m.ph)*w.zig*3*dt);if(w.again&&o.length()<R0+14)o.setLength(R0+14);m.m.up.copy(fl.d);m.m.lookAt(o.clone().add(m.dir));
+   if(m.m.roll)m.m.roll.rotation.x+=dt*9;if(m.m.flap)m.m.flap.forEach((q,j)=>q.rotation.z=(j?1:-1)*Math.sin(m.t*11)*.6);if(m.m.spin)for(const q of m.m.spin)q.rotation.y+=dt*30;
+   if(w.fade)m.m.children.forEach(q=>{q.material.transparent=true;q.material.opacity=.1+.8*Math.max(0,Math.sin(m.t*2.4+m.ph))})
+   if(w.split&&l<w.split&&m.t>.6){missiles.splice(i,1);airBoom(o,2);tone(900,200,.3,.1,'square');const c=['#ff4fa3','#ffd84a','#4fd0ff','#fff','#5cf08a'],s1=m.dir.clone().cross(fl.d).normalize(),s2=s1.clone().cross(m.dir);for(let j=0;j<8;j++)fire1(o,m.dir.clone().addScaledVector(s1,(j&&Math.cos(j*.9)*.17)).addScaledVector(s2,(j&&Math.sin(j*.9)*.17)),w,m.k,{spark:c[j%5],life:1.8});free(m.m);continue}}
+  if(TRAIL[m.k]&&(m.smoke-=dt)<=0){m.smoke=m.spark?.12:.06;puff(m.k==='emb'||m.spark?fire:solid,{p:o.clone().addScaledVector(m.dir,-2),v:new V3(),s:m.spark?.4:.75,life:.6,c:m.spark||TRAIL[m.k]})}
+  const hitP=l<(m.spark?3:w.r)&&(!m.goal||m.t>.8),gone=m.t>m.life||(m.lost&&l>45)||(!m.goal&&o.length()<ground(o.clone().normalize()));if(!hitP&&!gone)continue;
+  if(m.goal&&hitP&&fl.safe>0)continue;
+  missiles.splice(i,1);if(hitP&&fl.safe<=0&&wide<=0){planeHit(m);free(m.m);if(!fl)return}else{if(!m.spark&&!m.goal)airBoom(o,1.8);free(m.m)}}
+ if(missiles.length){fl.beep=(fl.beep||0)-dt;const n=Math.min(...missiles.map(m=>m.spark?999:m.m.position.distanceTo(p)));if(fl.beep<=0){fl.beep=clamp(n/110,.12,.7);tone(1250,1250,.05,.05,'square')}}}
 function detonate(f,d){const b=f.b,st=stats(b),has=m=>b.m.includes(m),P=st.P;let hits=[{d,P,t:0}],X=b.x;
  const off=(d,a,r)=>{const t=new V3(0,1,0).cross(d);if(t.lengthSq()<.01)t.set(1,0,0);t.normalize().applyAxisAngle(d,a);return d.clone().addScaledVector(t,r/R0).normalize()};
  const Rr=st.R/Math.cbrt(curP.hard),fw=(f.fwd||camUp).clone().projectOnPlane(d).normalize(),ax=d.clone().cross(fw).normalize(),on=a=>d.clone().applyAxisAngle(ax,a),list=(n,fn)=>[...Array(n)].map((_,i)=>fn(i));
@@ -142,7 +156,7 @@ function takeoff(){fixLoad();if(won||!planeOk()||!ln(load))return;mode='fly';fl=
 function land(q){for(const k in fl.load)G.inv[k]=(G.inv[k]||0)+fl.load[k];const g={};for(const k in fl.g0)if(G.res[k]-fl.g0[k]>=1)g[k]=G.res[k]-fl.g0[k];
  clearMissiles();orbit.dir.copy(fl.d);offPole();ptr.clear();free(planeM);planeM=null;fl=null;mode='shop';for(const k in held)held[k]=0;$('app').classList.remove('fly');load=null;manual=false;target.visible=false;if(!q){tab='plane';setMin(false);note(Object.keys(g).length?'Flight brought home '+Object.keys(g).map(k=>fmt(g[k])+' '+RES[k][0].toLowerCase()).join(', '):'Landed safely')}resize();save();ui()}
 const GRAV=42;
-function fallSim(p,v){p=p.clone();v=v.clone();for(let i=0;i<160;i++){v.addScaledVector(p,-GRAV*.04/p.length());p.addScaledVector(v,.04);const d=p.clone().normalize();if(p.length()<=(sh.up?SHIELD_R:ground(d)))return d}return p.normalize()}
+function fallSim(p,v){p=p.clone();v=v.clone();for(let i=0;i<160;i++){v.addScaledVector(p,-GRAV*.04/p.length());p.addScaledVector(v,.04);const d=p.clone().normalize();if(p.length()<=(sh.up&&!shieldOpen(d)?SHIELD_R:ground(d)))return d}return p.normalize()}
 const planePos=()=>fl.d.clone().multiplyScalar(R0+fl.alt);
 function letGo(spread){const k=fl.cur,v=fl.f.clone().multiplyScalar(eq('eng').speed);if(spread)v.addScaledVector(fl.f.clone().cross(fl.d),(Math.random()-.5)*26).addScaledVector(fl.f,(Math.random()-.5)*14);
  release(k,planePos().addScaledVector(fl.d,-2.5),v,true,fl.f.clone());if(!--fl.load[k]){delete fl.load[k];fl.cur=Object.keys(fl.load)[0]||null}}
@@ -153,7 +167,8 @@ function stepDump(dt){if(!fl.dump||!fl.cur||won)return;fl.next-=dt;let n=0;while
 const steerX=()=>clamp((held.r?1:0)-(held.l?1:0)+axis.x,-1,1),steerY=()=>clamp((held.u?1:0)-(held.d?1:0)+axis.y,-1,1);
 // a plane below this planet's level smokes, then breaks down
 function planeFail(){airBoom(planePos(),6);sBoom(60);flash(.4);rumble(700,1);let lost=0;for(const k in fl.load){const n=Math.ceil(fl.load[k]/2);lost+=n;fl.load[k]-=n}land();note('Your plane broke down and crashed!'+(lost?` You lost ${lost} bomb${lost>1?'s':''}.`:'')+' Upgrade it to level '+need('plane'))}
-function stepFly(dt){fl.t+=dt;if(fl.weak&&!won){if(fl.t>LEVEL.fail)return planeFail();if(fl.t>1.5&&(fl.sm=(fl.sm||0)-dt)<=0){fl.sm=.07;puff(solid,{p:planePos().addScaledVector(fl.f,-3),v:new V3().randomDirection().multiplyScalar(2),s:1.1,life:1,c:'#3a3036'});if(!fl.told){fl.told=1;note('This plane is too weak for '+curP.n+'! It’s breaking down')}}}const sp=eq('eng').speed,tr=eq('wing').turn,x=steerX(),y=steerY();
+function stepFly(dt){fl.t+=dt;if(fl.weak&&!won){if(fl.t>LEVEL.fail)return planeFail();if(fl.t>1.5&&(fl.sm=(fl.sm||0)-dt)<=0){fl.sm=.07;puff(solid,{p:planePos().addScaledVector(fl.f,-3),v:new V3().randomDirection().multiplyScalar(2),s:1.1,life:1,c:'#3a3036'});if(!fl.told){fl.told=1;note('This plane is too weak for '+curP.n+'! It’s breaking down')}}}if(fl.fx&&(fl.fxT-=dt)<=0){fl.fx=null;uiT=9}const z=fl.fx,sp=eq('eng').speed*(z==='cold'?.6:1),tr=eq('wing').turn*(z==='stick'?.5:z==='cold'?.65:1),x=steerX()*(z==='dizzy'?-1:1),y=steerY();
+ if(z&&Math.random()<dt*22)puff(solid,{p:planePos(),v:new V3().randomDirection().multiplyScalar(5),s:.6,life:.6,c:{cold:'#dff6ff',stick:RES[curP.mat][1],dizzy:'#a9c24a'}[z]});
  fl.bank=lerp(fl.bank,x,1-Math.exp(-6*dt));fl.alt=clamp(fl.alt+y*24*dt,16,60);fl.f.applyAxisAngle(fl.d,-fl.bank*tr*.75*dt);
  const ax=fl.d.clone().cross(fl.f).normalize(),a=sp*dt/(R0+fl.alt);fl.d.applyAxisAngle(ax,a).normalize();fl.f.applyAxisAngle(ax,a).projectOnPlane(fl.d).normalize();
  const p=planePos(),rt=fl.f.clone().cross(fl.d);planeM.position.copy(p);planeM.matrixAutoUpdate=true;
@@ -222,8 +237,9 @@ const tiles=h=>`<div class="tiles">${h}</div>`,foot=h=>`<div class="foot">${h}</
 // the endless upgrade strip for bombs, planes and ships
 const LVN={bomb:'Bombs',plane:'Plane',ship:'Ship'};
 function lvBar(k){const w=weak(k),to=G.lv[k]+1,c=LEVEL.price(k,to);return`<div class="lv ${w?'low':''}"><div><b>${LVN[k]} level ${G.lv[k]}</b><small>${w?(k==='ship'?planetOf(G.pi+1).n:esc(curP.n))+' needs level '+need(k):'Ready for '+(k==='ship'?planetOf(G.pi+1).n:esc(curP.n))}</small></div><button class="go" id="lv-${k}" data-a="lv" data-v="${k}" ${can(c)?'':'disabled'}>Level ${to}<span class="costs">${costs(c)}</span></button></div>`}
-function vDrop(){const S=sub.drop,top=segs([['bombs','Bombs'],['dig','Digging'],['help','Help']]);
+function vDrop(){const S=sub.drop,top=segs([['bombs','Bombs'],['dig','Digging'],['foe','Danger'],['help','Help']]);
  if(S==='dig')return top+`<p>Every blast shakes loose resources. Deeper layers hold the good stuff, and planes earn 50% more than throwing by hand.</p>`+[[curP.mat,RES[curP.mat][0]+', only on this planet','Surface'],['s','Scrap and powder','Surface'],['c','Crystal','8 m down'],['u','Uranium','25 m down'],['a','Antimatter','55 m down']].map(([r,n,d])=>`<div class="stat"><span class="r">${icon(r)}</span><span>${n}</span><span>${d}</span></div>`).join('');
+ if(S==='foe'){const w=weaponNow(),q=shieldNow(),g=alive('gun').length,n=alive('gen').length;return top+`<h3>${w.n}</h3><p>${w.d}</p><p>${g?g+' launcher'+(g>1?'s':'')+' left. Bomb them to stop the shooting.':'All launchers destroyed!'}</p><h3>${q.n}</h3><p>${q.d}</p><p>${n?n+' generator'+(n>1?'s':'')+' left. Destroy them all to stop the shield for good.':'All generators destroyed!'}</p>`}
  if(S==='help')return top+`<p>${padText()}</p><button id="wipe" data-a="wipe">${wipe?'Really start over? Tap again to erase everything':'Start over from one TNT'}</button>`;
  const k=keys(),c=stats(parse(TNT)).cost,t=can(c),p=planeOk()&&k.length;
  return top+(k.length?tiles(k.map((q,i)=>{const s=stats(parse(q)),hv=s.w>HAND;return tile('i'+i,`data-a="sel" data-v="${q}"`,q===G.sel,esc(nameOf(q)),hv?'Needs an airplane':'Blast x'+bl(s.P),'x'+G.inv[q])}).join('')):'<p>The crate is empty. Build more in the Bombs tab.</p>')
@@ -292,8 +308,8 @@ $('grab').onclick=()=>{if(performance.now()-swiped>300)setMin(!G.min)};
  b.addEventListener('touchend',e=>{if(!t||!phone())return;const q=e.changedTouches[0],y=q.clientY-t[1];if(y>70&&y>Math.abs(q.clientX-t[0])*1.5&&b.scrollTop<=0)setMin(true);t=null},{passive:true})}
 $('pick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.q){const c=stats(parse(TNT)).cost;if(can(c)){pay(c);G.inv[TNT]=(G.inv[TNT]||0)+1;G.sel=TNT;tone(300,600,.12,.12)}}else G.sel=b.dataset.k;b.blur();dirty=true;ui()};
 // bombs left on the plane: one block per bomb, or a share of 24 blocks for very big loads
-let ammoKey='';function vAmmo(){$('ammo').hidden=!fl;if(!fl)return;const n=ln(fl.load),t=fl.total,k=n+'/'+t+'/'+fl.hp;if(k===ammoKey)return;ammoKey=k;const B=Math.min(t,24),f=Math.ceil(n/t*B);
- $('abar').innerHTML=Array.from({length:B},(_,i)=>`<i class="${i<f?'f':''}"></i>`).join('');$('abar').classList.toggle('low',n<=t*.25);$('hbar').innerHTML=Array.from({length:fl.maxHp},(_,i)=>`<i class="${i<fl.hp?'f':''}"></i>`).join('');$('hbar').classList.toggle('low',fl.hp<=fl.maxHp*.34);$('htext').textContent='Plane health';
+let ammoKey='';function vAmmo(){$('ammo').hidden=!fl;if(!fl)return;const n=ln(fl.load),t=fl.total,k=n+'/'+t+'/'+fl.hp+fl.fx;if(k===ammoKey)return;ammoKey=k;const B=Math.min(t,24),f=Math.ceil(n/t*B);
+ $('abar').innerHTML=Array.from({length:B},(_,i)=>`<i class="${i<f?'f':''}"></i>`).join('');$('abar').classList.toggle('low',n<=t*.25);$('hbar').innerHTML=Array.from({length:fl.maxHp},(_,i)=>`<i class="${i<fl.hp?'f':''}"></i>`).join('');$('hbar').classList.toggle('low',fl.hp<=fl.maxHp*.34);$('htext').textContent=fl.fx?EFFECT[fl.fx][0]:'Plane health';
  $('atext').textContent=n?`${n} of ${t} bombs left`:'No bombs left'}
 let pickHtml='';function vPick(){const on=G.min&&mode==='shop'&&tab==='drop'&&!won;$('pick').style.display=on?'flex':'none';if(!on)return;
  const h=keys().filter(k=>CASE[parse(k).c].w<=HAND).map(k=>`<button data-k="${k}" class="${k===G.sel?'on':''}">${esc(nameOf(k))} x${G.inv[k]}</button>`).join('')+(can(stats(parse(TNT)).cost)?'<button class="go" data-q="1">Build a TNT</button>':'');if(h!==pickHtml)$('pick').innerHTML=pickHtml=h}
@@ -358,7 +374,7 @@ const look=new V3(),cp=new V3(0,0,330);let last=performance.now(),saveT=0;
 function step(dt){
  if(comboT>0)comboT-=dt;wide=Math.max(0,wide-dt);
  for(let i=queue.length-1;i>=0;i--){const q=queue[i];if(!q)continue;q.t-=dt;if(q.t<=0){queue.splice(i,1);hit(q)}}
- for(let i=falling.length-1;i>=0;i--){const f=falling[i];if(!f)continue;const p=f.m.position;f.v.addScaledVector(p,-GRAV*dt/p.length());p.addScaledVector(f.v,dt);f.m.lookAt(p.clone().add(f.v));const d=p.clone().normalize();if(sh.up&&p.length()<=SHIELD_R&&p.length()>SHIELD_R-12){free(f.m);falling.splice(i,1);busy--;G.drops++;shieldHit(f,d);invent();continue}if(p.length()<=ground(d)){free(f.m);falling.splice(i,1);busy--;G.drops++;detonate(f,d);invent()}}
+ for(let i=falling.length-1;i>=0;i--){const f=falling[i];if(!f)continue;const p=f.m.position;f.v.addScaledVector(p,-GRAV*dt/p.length());p.addScaledVector(f.v,dt);f.m.lookAt(p.clone().add(f.v));const d=p.clone().normalize();if(sh.up&&!f.thru&&p.length()<=SHIELD_R&&p.length()>SHIELD_R-12){if(shieldOpen(d)){f.thru=true;continue}const tr=shieldTrick(f,stats(f.b).P);if(tr==='bounce'){f.bounced=true;f.v.reflect(d).multiplyScalar(.55).addScaledVector(d,9);p.setLength(SHIELD_R+.3);sh.flash=.5;tone(200,520,.2,.14);continue}free(f.m);falling.splice(i,1);busy--;G.drops++;shieldHit(f,d,tr);invent();continue}if(p.length()<=ground(d)){free(f.m);falling.splice(i,1);busy--;G.drops++;detonate(f,d);invent()}}
  for(let i=actors.length-1;i>=0;i--){const a=actors[i];a.t+=dt;if(a.t>=a.life){free(a.m);actors.splice(i,1)}else a.fn(a.t,a.m)}
  if(fl)stepFly(dt);stepDefence(dt);stepFx(dt);
  for(const b of balloons){b.t=Math.max(0,b.t-dt);b.g.visible=!!fl&&!b.t;b.g.position.copy(b.d).multiplyScalar(R0+31);b.g.quaternion.setFromUnitVectors(UP,b.d)}}
@@ -381,5 +397,5 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  renderer.render(scene,cam)}
 $('app').classList.toggle('min',!!G.min);setPlanet();G.made[G.pi]=G.made[G.pi]||1;if(G.space){won=card=true;planet.visible=clouds.visible=false;for(const k in pm)pm[k].visible=false;winCard()}
 resize();resize.on=true;ui();requestAnimationFrame(frame);
-window.game={need,weak,LEVEL,launch,arrive,get mode(){return mode},get card(){return card},get G(){return G},get fl(){return fl},get busy(){return busy},ui,step,throwAt,takeoff,dropFly,dropAll,sh,missiles,alive,RULES,integrity,stats,parse,tab:t=>{tab=t;ui()}};
+window.game={need,weak,LEVEL,launch,arrive,get mode(){return mode},get card(){return card},get G(){return G},get fl(){return fl},get busy(){return busy},ui,step,throwAt,takeoff,dropFly,dropAll,raise,shieldOpen,launchMissile,sh,missiles,alive,RULES,integrity,stats,parse,tab:t=>{tab=t;ui()}};
 }

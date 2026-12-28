@@ -106,7 +106,7 @@ function makePlanet(idx,saved){curP=planetOf(idx);const seed=idx*37.7+3,C=curP.c
  if(saved)for(let i=0;i<VN;i++)dig[i]=saved[i]*.32;
  removed=0;for(let i=0;i<VN;i++){paint(i);removed+=vol(i)/VN}touch();
  for(const k in pm){scene.remove(pm[k]);pm[k].geometry.dispose()}props.length=0;const G=propGeo(curP.col,curP.deco);let s=idx*1000+1;const rnd=()=>h3(s++,17,5);
- for(const k in PROPN){pm[k]=new T.InstancedMesh(G[k],flat,PROPN[k]);pm[k].frustumCulled=false;scene.add(pm[k]);
+ for(const k in PROPN){pm[k]=new T.InstancedMesh(k==='gun'?gunGeo(curP.mat):G[k],flat,PROPN[k]);pm[k].frustumCulled=false;scene.add(pm[k]);
   for(let i=0;i<PROPN[k];i++){let d,t=0;do{const z=rnd()*2-1,a=rnd()*6.283,r=Math.sqrt(1-z*z);d=new V3(r*Math.cos(a),z,r*Math.sin(a))}while(base[vIndex(d)]<.4&&t++<30);
    const o={k,i,d,s:.75+rnd()*.7};o.dead=dig[vIndex(d)]>.32||(k==='gun'&&i>=8+idx)||(k==='gen'&&i>=3+idx/2);if(k==='gun'||k==='gen')o.s=1.25;props.push(o);setProp(o)}}
  planet.visible=true;clouds.visible=true;for(const b of balloons)b.t=0}
