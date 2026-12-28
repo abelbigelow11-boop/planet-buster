@@ -108,7 +108,7 @@ function takeoff(){fixLoad();if(won||!planeOk()||!ln(load))return;mode='fly';fl=
  fl.total=ln(fl.load);fl.cur=Object.keys(fl.load)[0];fl.f=new V3(0,1,0).cross(fl.d);if(fl.f.lengthSq()<.01)fl.f.set(1,0,0);fl.f.normalize();
  planeM=planeModel(G.eq,G.paint);scene.add(planeM);$('app').classList.add('fly');camUp.copy(fl.d);combo=0;resize();ui();tone(90,240,1.2,.12,'sawtooth')}
 function land(q){for(const k in fl.load)G.inv[k]=(G.inv[k]||0)+fl.load[k];const g={};for(const k in fl.g0)if(G.res[k]-fl.g0[k]>=1)g[k]=G.res[k]-fl.g0[k];
- orbit.dir.copy(fl.d);free(planeM);planeM=null;fl=null;mode='shop';for(const k in held)held[k]=0;$('app').classList.remove('fly');load=null;manual=false;target.visible=false;if(!q){tab='plane';setMin(false);note(Object.keys(g).length?'Flight brought home '+Object.keys(g).map(k=>fmt(g[k])+' '+RES[k][0].toLowerCase()).join(', '):'Landed safely')}resize();save();ui()}
+ orbit.dir.copy(fl.d);offPole();ptr.clear();free(planeM);planeM=null;fl=null;mode='shop';for(const k in held)held[k]=0;$('app').classList.remove('fly');load=null;manual=false;target.visible=false;if(!q){tab='plane';setMin(false);note(Object.keys(g).length?'Flight brought home '+Object.keys(g).map(k=>fmt(g[k])+' '+RES[k][0].toLowerCase()).join(', '):'Landed safely')}resize();save();ui()}
 const GRAV=42;
 function fallSim(p,v){p=p.clone();v=v.clone();for(let i=0;i<160;i++){v.addScaledVector(p,-GRAV*.04/p.length());p.addScaledVector(v,.04);const d=p.clone().normalize();if(p.length()<=ground(d))return d}return p.normalize()}
 const planePos=()=>fl.d.clone().multiplyScalar(R0+fl.alt);
@@ -131,17 +131,19 @@ function stepFly(dt){fl.t+=dt;const sp=eq('eng').speed,tr=eq('wing').turn,x=stee
 
 // ---------- camera and input
 const orbit={dir:new V3(.3,.35,1).normalize(),dist:330,vx:0,vy:0};const camDir=()=>orbit.dir;const ptr=new Map();let moved=0,pinch=0,hover=null,spinY=.6,pDown=false,lastDrag=0;
-function turn(dx,dy){const r=new V3(0,1,0).cross(orbit.dir).normalize();orbit.dir.applyAxisAngle(new V3(0,1,0),-dx);const n=orbit.dir.clone().applyAxisAngle(r,-dy);if(Math.abs(n.y)<.96)orbit.dir.copy(n);orbit.dir.normalize()}
+// keep the view off the exact top and bottom, where the planet can't be spun
+function offPole(){const d=orbit.dir,m=.88;if(Math.abs(d.y)<=m)return;const h=Math.hypot(d.x,d.z),k=Math.sqrt(1-m*m);if(h<1e-4){d.x=0;d.z=1}else{d.x/=h;d.z/=h}d.set(d.x*k,Math.sign(d.y)*m,d.z*k)}
+function turn(dx,dy){offPole();const r=new V3(0,1,0).cross(orbit.dir).normalize();orbit.dir.applyAxisAngle(new V3(0,1,0),-dx);const n=orbit.dir.clone().applyAxisAngle(r,-dy);orbit.dir.copy(n).normalize();offPole()}
 const ray=new T.Raycaster();
 function pick(e){const b=canvas.getBoundingClientRect();return pickAt((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2)}
 function pickAt(x,y){ray.setFromCamera({x,y},cam);const p=ray.ray.origin.clone(),d=ray.ray.direction,m=-p.dot(d);p.addScaledVector(d,Math.max(0,m-125));
  for(let i=0;i<260;i++){p.addScaledVector(d,.8);const l=p.length();if(l<118&&l<=ground(p.clone().divideScalar(l)))return p.normalize()}return null}
-canvas.onpointerdown=e=>{audio();ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size===1)moved=0;else moved=99;pinch=0;canvas.setPointerCapture(e.pointerId)};
+canvas.onpointerdown=e=>{audio();if(e.isPrimary)ptr.clear();ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size===1)moved=0;else moved=99;pinch=0;canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{const o=ptr.get(e.pointerId);if(!o){if(mode==='shop'&&tab==='drop')hover=pick(e);return}const dx=e.clientX-o[0],dy=e.clientY-o[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.hypot(dx,dy);
  if(ptr.size===2){const[a,b]=[...ptr.values()],D=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)orbit.dist=clamp(orbit.dist*pinch/D,190,520);pinch=D;return}
  if(mode==='shop'){if(tab==='drop'){if(moved>6){const k=orbit.dist/75000*1.0+.001;turn(dx*k,dy*k);lastDrag=performance.now()}}else spinY+=dx*.01}};
 canvas.onpointerup=e=>{if(ptr.delete(e.pointerId)&&moved<=6&&mode==='shop'&&tab==='drop'){const d=pick(e);if(d)throwAt(d)}};
-canvas.onpointercancel=e=>ptr.delete(e.pointerId);canvas.onpointerleave=()=>hover=null;
+canvas.onpointercancel=canvas.onlostpointercapture=e=>ptr.delete(e.pointerId);canvas.onpointerleave=()=>hover=null;
 canvas.addEventListener('wheel',e=>{e.preventDefault();orbit.dist=clamp(orbit.dist*(1+e.deltaY*.001),190,520)},{passive:false});
 function throwAt(d){if(won)return;const k=G.sel;if(!(G.inv[k]>0))return note(keys().length?'Pick a bomb from the list first':'Out of bombs. Build more in the Bombs tab');
  if(CASE[parse(k).c].w>HAND)return note('Too heavy to throw by hand. Load it on an airplane');
