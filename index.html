@@ -99,6 +99,8 @@ button:disabled{cursor:not-allowed}
 #win.show{display:grid}#win h2{font-size:clamp(32px,6vw,52px)}#win p{max-width:420px;margin:12px auto}
 #win .costs{justify-content:center;margin:0 0 18px;font-size:18px}
 #padset{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#260812e6;padding:20px;text-align:center}#padset[hidden]{display:none}#padset>div{max-width:420px;width:100%}#padset h2{font-size:32px;margin:10px 0}#padset p{font-size:18px;margin:0;min-height:26px}#padset i{display:block;font-style:normal;min-height:46px;margin-top:10px;color:var(--hot)}#padstop{background:var(--deep);border-radius:6px;min-height:48px;font-weight:700}
+.chip{background:var(--deep);border-radius:6px;min-height:42px;min-width:42px;padding:4px 10px;font-weight:700;font-size:15px}.chip.on{background:#fff;color:var(--dark)}#body .ctl{margin:0 0 4px}
+.binds{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:8px}.binds>div{display:flex;flex-wrap:wrap;gap:4px}.binds b{width:100%;font-size:14px;line-height:1.2}.binds .chip{flex:1}
 #padlive{background:var(--deep);border-radius:6px;padding:10px 12px;font-weight:700}.pb{width:100%;margin-bottom:12px}
 #wipe{background:none;text-decoration:underline;min-height:44px;font-size:14px;padding:0;margin-top:14px}
 @media(max-width:760px){
@@ -139,6 +141,7 @@ button:disabled{cursor:not-allowed}
 <script src="guardians.js"></script>
 <script src="inventions.js"></script>
 <script src="space.js"></script>
+<script src="controls.js"></script>
 <script src="gamepad.js"></script>
 <script src="game.js"></script>
 </body></html>
