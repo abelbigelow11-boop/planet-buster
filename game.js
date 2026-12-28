@@ -240,7 +240,7 @@ function lvBar(k){const w=weak(k),to=G.lv[k]+1,c=LEVEL.price(k,to);return`<div c
 function vDrop(){const S=sub.drop,top=segs([['bombs','Bombs'],['dig','Digging'],['foe','Danger'],['help','Help']]);
  if(S==='dig')return top+`<p>Every blast shakes loose resources. Deeper layers hold the good stuff, and planes earn 50% more than throwing by hand.</p>`+[[curP.mat,RES[curP.mat][0]+', only on this planet','Surface'],['s','Scrap and powder','Surface'],['c','Crystal','8 m down'],['u','Uranium','25 m down'],['a','Antimatter','55 m down']].map(([r,n,d])=>`<div class="stat"><span class="r">${icon(r)}</span><span>${n}</span><span>${d}</span></div>`).join('');
  if(S==='foe'){const w=weaponNow(),q=shieldNow(),g=alive('gun').length,n=alive('gen').length;return top+`<h3>${w.n}</h3><p>${w.d}</p><p>${g?g+' launcher'+(g>1?'s':'')+' left. Bomb them to stop the shooting.':'All launchers destroyed!'}</p><h3>${q.n}</h3><p>${q.d}</p><p>${n?n+' generator'+(n>1?'s':'')+' left. Destroy them all to stop the shield for good.':'All generators destroyed!'}</p>`}
- if(S==='help')return top+`<p>${padText()}</p><button id="wipe" data-a="wipe">${wipe?'Really start over? Tap again to erase everything':'Start over from one TNT'}</button>`;
+ if(S==='help')return top+`<h3>Controller</h3><p id="padlive">${esc(padLive())}</p>${padSeen?`<button class="go pb" id="padgo" data-a="padset">Set up my buttons</button><p>Test every button here. Press B to leave this page.</p>${Pads.known(padSeen)?'<button class="go pb" id="padreset" data-a="padreset">Undo my button setup</button>':''}`:'<p>No controller found? Turn it on and connect it to this device, tap the game once, then press A. If nothing shows up, close other tabs that use it, try a USB cable, or switch it to another mode. Chrome and Edge work best.</p>'}<p>${padText()}</p><button id="wipe" data-a="wipe">${wipe?'Really start over? Tap again to erase everything':'Start over from one TNT'}</button>`;
  const k=keys(),c=stats(parse(TNT)).cost,t=can(c),p=planeOk()&&k.length;
  return top+(k.length?tiles(k.map((q,i)=>{const s=stats(parse(q)),hv=s.w>HAND;return tile('i'+i,`data-a="sel" data-v="${q}"`,q===G.sel,esc(nameOf(q)),hv?'Needs an airplane':'Blast x'+bl(s.P),'x'+G.inv[q])}).join('')):'<p>The crate is empty. Build more in the Bombs tab.</p>')
  +(t||p?foot(`<div class="row">${t?`<button class="go" id="quick" data-a="quick">Build TNT <span class="costs">${costs(c)}</span></button>`:''}${p?'<button class="go" id="tk" data-a="tab" data-v="plane">Load a plane</button>':''}</div>`):'')}
@@ -319,6 +319,7 @@ $('body').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
  if(a==='sub'){sub[tab]=v;$('body').scrollTop=0}
  if(a==='best'){const q=strongest();if(q){G.bd=q;note('Picked the strongest bomb you can carry')}else note('Collect more resources first')}
  if(a==='up'){const P=tab==='ship'?SHIP:PART,q=plan(P);if(can(q.cost)){pay(q.cost);for(const z in q.buy)G.own[z].push(q.buy[z]);for(const z in P)if(q.cur[z]>=0)G.eq[z]=q.cur[z];manual=false;tone(200,800,.25,.14)}}
+ if(a==='padset')return padSetup();if(a==='padreset'){Pads.reset(padSeen);padAsked[padSeen]=1;note('Back to the normal buttons')}
  if(a==='fillup')manual=false;
  if(a==='lv'){const c=LEVEL.price(v,G.lv[v]+1);if(can(c)){pay(c);G.lv[v]++;tone(300,600,.15,.14);tone(600,1200,.25,.14,'triangle',.12);note(LVN[v]+' upgraded to level '+G.lv[v]);if(won&&card)winCard()}}
  if(a==='sel')G.sel=v;if(a==='tab'){tab=v;$('body').scrollTop=0}
@@ -337,11 +338,15 @@ $('mute').onclick=()=>{G.mute=!G.mute;dirty=true;ui()};
 addEventListener('pagehide',()=>save());document.addEventListener('visibilitychange',()=>document.hidden&&save());window.claude?.hot?.snapshot?.(()=>{save();return{}});
 
 // ---------- game controller
+let padSeen='',padLast=0,padAsked={};
+const padLive=()=>{const p=padObj;return padBlocked?'This window blocks game controllers':p?(padName||'Controller')+': '+(Pads.live(p)||'press something to test it'):'No controller found yet'};
+function padSetup(){if(padObj)Pads.start(padObj,ok=>{pPrev=Array(17).fill(true);note(ok?'Controller is ready to play!':ok===false?'Setup needs at least the A button. Try again from Help':'Controller setup cancelled');ui()})}
 let usePad=false,padName='',padBlocked=false,pPrev=[],repT=0,padIdx=0,padObj=null;
 function rumble(ms,k){if(!usePad||!padObj)return;try{const p=padObj.vibrationActuator?.playEffect?.('dual-rumble',{duration:Math.min(1500,ms),strongMagnitude:clamp(k,.1,1),weakMagnitude:clamp(k*.7,.1,1)});p?.catch?.(()=>{})}catch(e){}}
-function padText(){if(padBlocked)return'This window blocks game controllers. Try opening the game in its own browser tab.';return(padName?'Connected: '+esc(padName)+'. ':'Plug in or pair a controller, click the game once, then press any button. ')+'Left stick aims and steers, A or RT drops and fires, LB and RB change tabs or bombs, the D-pad moves through menus, A picks, B goes back or lands, X hides the menu, Y drops every bomb on your plane.'}
-addEventListener('gamepaddisconnected',()=>{padName='';padObj=null;padFire=false;axis.x=axis.y=0;pPrev=[];note('Controller disconnected');ui()});
-for(const n of['pointerdown','keydown'])addEventListener(n,e=>{if(e.isTrusted&&usePad){usePad=false;hover=null;$('app').classList.remove('pad')}},true);
+function padText(){if(padBlocked)return'This window blocks game controllers. Try opening the game in its own browser tab.';return'Left stick aims and steers, A or RT drops and fires, LB and RB change tabs or bombs, the D-pad moves through menus, A picks, B goes back or lands, X hides the menu, Y drops every bomb on your plane.'}
+addEventListener('gamepadconnected',e=>{if(!padObj)note('Controller found! Press A')});
+addEventListener('gamepaddisconnected',e=>{Pads.forget(e.gamepad?.index);if(padObj&&e.gamepad&&e.gamepad.index!==padObj.index)return;padSeen='';usePad=false;$('app').classList.remove('pad');padName='';padObj=null;padFire=false;axis.x=axis.y=0;pPrev=[];note('Controller disconnected');ui()});
+for(const n of['pointerdown','keydown'])addEventListener(n,e=>{if(e.isTrusted&&usePad&&(n==='pointerdown'||(e.code&&!/^Gamepad/.test(e.key)&&performance.now()-padLast>250))){usePad=false;hover=null;$('app').classList.remove('pad')}},true);
 const inBody=()=>{const a=document.activeElement;return a&&a.tagName==='BUTTON'&&$('body').contains(a)?a:null};
 function navTo(dx,dy){if(G.min)setMin(false);const L=[...$('body').querySelectorAll('button:not(:disabled)')];if(!L.length)return;const cur=inBody();let best=null;
  if(cur){const c=cur.getBoundingClientRect(),cx=c.left+c.width/2,cy=c.top+c.height/2;let bs=1e9;for(const e of L){if(e===cur)continue;const q=e.getBoundingClientRect(),x=q.left+q.width/2-cx,y=q.top+q.height/2-cy,m=dx?x*dx:y*dy,o=Math.abs(dx?y:x);if(m<5||(dx&&o>20))continue;const v=m+o*.3;if(v<bs){bs=v;best=e}}}
@@ -350,14 +355,20 @@ function navTo(dx,dy){if(G.min)setMin(false);const L=[...$('body').querySelector
 function setTab(d){const t=['drop','bomb','plane','ship'];tab=t[(t.indexOf(tab)+d+4)%4];if(tab==='bomb')trim();document.activeElement?.blur?.();padIdx=0;$('body').scrollTop=0;target.visible=false;tone(500,600,.05,.06);ui();if(tab!=='drop')navTo(0,1)}
 function pollPad(dt){let ps;try{ps=navigator.getGamepads?[...navigator.getGamepads()]:[]}catch(e){padBlocked=true;return}
  if(document.featurePolicy?.allowsFeature?.('gamepad')===false)padBlocked=true;
- const live=ps.filter(p=>p&&p.connected),act=p=>p.buttons.some(b=>b.pressed)||p.axes.slice(0,4).some(a=>Math.abs(a)>.5),p=live.find(q=>q.index===padObj?.index&&act(q))||live.find(act)||live.find(q=>q.index===padObj?.index);padFire=false;axis.x=axis.y=0;if(!p)return;
- if(act(p)&&!usePad){usePad=true;$('app').classList.add('pad');if(!padName){padName=(p.id||'controller').replace(/\(.*$/,'').trim()||'controller';note('Controller connected')}ui()}
- if(padObj?.index!==p.index)pPrev=[];padObj=p;const now=p.buttons.map(b=>b.pressed||b.value>.4),hit_=i=>now[i]&&!pPrev[i],dz=v=>Math.abs(v||0)<.18?0:Math.sign(v)*(Math.abs(v)-.18)/.82;
- const x=dz(p.axes[0]),y=dz(p.axes[1]),x2=dz(p.axes[2]),y2=dz(p.axes[3]),dx=(now[15]?1:0)-(now[14]?1:0),dy=(now[13]?1:0)-(now[12]?1:0);
+ const live=ps.filter(p=>p&&p.connected!==false);if(Pads.busy){padFire=false;axis.x=axis.y=0;Pads.feed(live);return}
+ const on=new Set(live.filter(Pads.active)),mine=live.find(q=>q.index===padObj?.index),p=on.has(mine)?mine:[...on][0]||mine;padFire=false;axis.x=axis.y=0;if(!p)return;
+ if(padObj?.index!==p.index)pPrev=[];padObj=p;if(on.has(p))padLast=performance.now();
+ if(on.has(p)&&!usePad){usePad=true;$('app').classList.add('pad');if(padSeen!==p.id){padSeen=p.id;padName=(p.id||'Controller').replace(/\(.*$/,'').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i,'').trim()||'Controller';note('Controller connected')}ui();
+  if(p.mapping!=='standard'&&!Pads.known(p.id)&&!padAsked[p.id]&&mode==='shop'){padAsked[p.id]=1;return padSetup()}}
+ if($('padlive')){const t=padLive();if($('padlive').textContent!==t)$('padlive').textContent=t}
+ const std=Pads.read(p),now=std.b,hit_=i=>now[i]&&!pPrev[i],dz=v=>Math.abs(v||0)<.18?0:Math.sign(v)*(Math.abs(v)-.18)/.82;
+ const x=dz(std.a[0]),y=dz(std.a[1]),x2=dz(std.a[2]),y2=dz(std.a[3]),dx=(now[15]?1:0)-(now[14]?1:0),dy=(now[13]?1:0)-(now[12]?1:0);
  if(!usePad){pPrev=now;return}
  if(mode!=='shop'){axis.x=clamp(x+dx,-1,1);axis.y=clamp(-y-dy,-1,1);padFire=(now[0]&&pPrev[0]!=='held')||now[7];
   if(mode==='fly'&&fl){const k=Object.keys(fl.load),i=k.indexOf(fl.cur);if(k.length&&(hit_(4)||hit_(5))){fl.cur=k[(i+(now[5]?1:-1)+k.length)%k.length];ui()}if(hit_(3))dropAll();if(hit_(1))land()}
   else if(mode==='space'&&hit_(9))arrive(false)}
+ else if(tab==='drop'&&sub.drop==='help'&&!G.min&&!won){ // a safe page for testing buttons
+  if(dx||dy){repT-=dt;if(repT<=0){repT=repT<-90?.38:.13;navTo(dy?0:dx,dy)}}else repT=-99;hover=null;if(hit_(1)){sub.drop='bombs';ui()}else if(hit_(0)&&inBody())inBody().click()}
  else{if(hit_(2))setMin(!G.min);if(hit_(4))setTab(-1);if(hit_(5))setTab(1);
   if(won&&card&&tab!=='ship'){if(hit_(0)||hit_(9))board()}
   else{const menu=tab!=='drop',nx=dx||(menu&&Math.abs(x)>.6?Math.sign(x):0),ny=dy||(menu&&Math.abs(y)>.6?Math.sign(y):0);
