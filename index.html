@@ -60,6 +60,7 @@ button:disabled{cursor:not-allowed}
 #drop{width:112px;height:112px;border-radius:50%;background:var(--hot);color:var(--dark);font:22px "Bowlby One",Impact,sans-serif;box-shadow:0 6px 0 #a97b00}
 #drop:active{transform:translateY(5px);box-shadow:0 1px 0 #a97b00}
 #right{display:grid;gap:12px;justify-items:center}
+#all{background:var(--red);border-radius:6px;min-height:48px;padding:0 16px;font-weight:700;box-shadow:0 4px 0 #6d0a10}#all:disabled{opacity:.5}
 #land{background:#260812dd;border-radius:6px;min-height:44px;padding:0 16px;font-weight:700}
 #panel{background:var(--red);display:flex;flex-direction:column;overflow:hidden}
 #tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--deep)}
@@ -116,7 +117,7 @@ button:disabled{cursor:not-allowed}
   <div id="tip" role="status"></div>
   <div id="fly">
    <div id="pad"></div><div id="bay"></div>
-   <div id="right"><button id="land">Land</button><button id="drop">Drop</button></div>
+   <div id="right"><button id="land">Land</button><button id="all">Drop all</button><button id="drop">Drop</button></div>
   </div>
   <div id="win"><div><h2 id="wt"></h2><p id="wp"></p><div class="costs" id="wc"></div><button class="go" id="next">Board your spaceship</button></div></div>
  </div>
