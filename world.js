@@ -67,7 +67,7 @@ function crater(d,R,D){const loot={},lim=(R*1.3/R0)**2,x=d.x,y=d.y,z=d.z;
  touch();return loot}
 
 // ---------- things standing on the planet
-const PROPN={tree:420,rock:120,gem:60,tank:36,bot:30},props=[],pm={},M=new T.Matrix4(),Q=new T.Quaternion(),UP=new V3(0,1,0),ONE=new V3(1,1,1);
+const PROPN={tree:420,rock:120,gem:60,tank:36,bot:30,gun:22,gen:7},props=[],pm={},M=new T.Matrix4(),Q=new T.Quaternion(),UP=new V3(0,1,0),ONE=new V3(1,1,1);
 function merge(parts){const p=[],c=[];for(const[g0,color,x=0,y=0,z=0]of parts){const g=(g0.index?g0.toNonIndexed():g0),a=g.attributes.position,k=new T.Color(color);
   for(let i=0;i<a.count;i++){p.push(a.getX(i)+x,a.getY(i)+y,a.getZ(i)+z);c.push(k.r,k.g,k.b)}}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeVertexNormals();return g}
@@ -86,7 +86,9 @@ const propGeo=(c,k)=>({tree:DECO[k]?merge(DECO[k](c)):merge([[cyl(.25,.35,1.2,5)
  rock:merge([[ico(1.5),'#8c8590',0,.5],[ico(.9),'#a39ca8',1.3,.3,.4]]),
  gem:merge([[cyl(0,.6,3,5),'#5fe3ff',0,1.5],[cyl(0,.45,2,5),'#a5f2ff',.8,1,.3],[cyl(0,.4,1.6,5),'#35b8e0',-.6,.8,.5]]),
  tank:merge([[cyl(1.3,1.3,2.4,10),'#e8363c',0,1.2],[cyl(1.35,1.35,.4,10),'#ffffff',0,1.3],[cyl(.3,.3,.7,6),'#444444',0,2.7]]),
- bot:CRIT[k]?merge(CRIT[k]()):merge([[box(2.4,2,2),'#c8ccd4',0,1.6],[box(1.6,1.2,1.4),'#eef0f4',0,3.2],[box(1.1,.35,.1),'#e8363c',0,3.3,.75],[cyl(.06,.06,1,4),'#444444',0,4.2],[ico(.2),'#ffd84a',0,4.8]])});
+ bot:CRIT[k]?merge(CRIT[k]()):merge([[box(2.4,2,2),'#c8ccd4',0,1.6],[box(1.6,1.2,1.4),'#eef0f4',0,3.2],[box(1.1,.35,.1),'#e8363c',0,3.3,.75],[cyl(.06,.06,1,4),'#444444',0,4.2],[ico(.2),'#ffd84a',0,4.8]]),
+ gun:merge([[cyl(1.5,1.8,.8,8),'#4a4452',0,.4],[box(1.5,1,1.5),'#e8363c',0,1.3],...[-.5,.5].flatMap(x=>[[cyl(.38,.38,2.6,8).rotateX(.5),'#f5f5f0',x,2.4,.3],[cyl(0,.38,.8,8).rotateX(.5),'#ffc23c',x,3.85,1.1]])]),
+ gen:merge([[cyl(1.3,1.7,.7,8),'#3b4a6a',0,.35],[cyl(.35,.6,3.6,8),'#cfd6de',0,2.2],[ico(1,1),'#5ff4ff',0,4.6],...[0,1,2].map(i=>[box(.25,2.2,.25),'#5ff4ff',Math.cos(i*2.09)*1.3,1.4,Math.sin(i*2.09)*1.3])])});
 function setProp(o){M.compose(o.d.clone().multiplyScalar(ground(o.d)-.1),Q.setFromUnitVectors(UP,o.d),ONE.clone().multiplyScalar(o.dead?0:o.s));pm[o.k].setMatrixAt(o.i,M);pm[o.k].instanceMatrix.needsUpdate=true}
 let curP=null;
 function makePlanet(idx,saved){curP=planetOf(idx);const seed=idx*37.7+3,C=curP.col.map(c=>new T.Color(c));dig.fill(0);const st=curP.style,cell=st==='tiles'?11:6,holes=st==='holes'?[...Array(90)].map((_,i)=>{const z=h3(i,1,seed|0)*2-1,a=h3(i,2,seed|0)*6.283,r=Math.sqrt(1-z*z);return[r*Math.cos(a),z,r*Math.sin(a),.05+h3(i,3,9)*.11]}):[];
@@ -106,7 +108,7 @@ function makePlanet(idx,saved){curP=planetOf(idx);const seed=idx*37.7+3,C=curP.c
  for(const k in pm){scene.remove(pm[k]);pm[k].geometry.dispose()}props.length=0;const G=propGeo(curP.col,curP.deco);let s=idx*1000+1;const rnd=()=>h3(s++,17,5);
  for(const k in PROPN){pm[k]=new T.InstancedMesh(G[k],flat,PROPN[k]);pm[k].frustumCulled=false;scene.add(pm[k]);
   for(let i=0;i<PROPN[k];i++){let d,t=0;do{const z=rnd()*2-1,a=rnd()*6.283,r=Math.sqrt(1-z*z);d=new V3(r*Math.cos(a),z,r*Math.sin(a))}while(base[vIndex(d)]<.4&&t++<30);
-   const o={k,i,d,s:.75+rnd()*.7};o.dead=dig[vIndex(d)]>.32;props.push(o);setProp(o)}}
+   const o={k,i,d,s:.75+rnd()*.7};o.dead=dig[vIndex(d)]>.32||(k==='gun'&&i>=8+idx)||(k==='gen'&&i>=3+idx/2);if(k==='gun'||k==='gen')o.s=1.25;props.push(o);setProp(o)}}
  planet.visible=true;clouds.visible=true;for(const b of balloons)b.t=0}
 
 // ---------- sky
@@ -147,7 +149,7 @@ function stepFx(dt){stepPool(solid,dt);stepPool(fire,dt);for(const r of rings)if
  clouds.rotation.y+=dt*.012}
 const target=new T.Mesh(new T.RingGeometry(.9,1,48),new T.MeshBasicMaterial({color:'#ffd84a',side:T.DoubleSide,depthTest:false,transparent:true}));target.renderOrder=5;target.visible=false;scene.add(target);
 {const dot=new T.Mesh(new T.CircleGeometry(.12,16),target.material);dot.renderOrder=5;target.add(dot)}
-function aim(d,r){target.visible=true;target.position.copy(d).multiplyScalar(ground(d)+1);target.quaternion.setFromUnitVectors(FZ,d);target.scale.setScalar(r)}
+function aim(d,r,up){target.visible=true;target.position.copy(d).multiplyScalar((up||ground(d))+1);target.quaternion.setFromUnitVectors(FZ,d);target.scale.setScalar(r)}
 
 // ---------- bomb and plane models (nose points along +z)
 const along=(g)=>g.rotateX(Math.PI/2);

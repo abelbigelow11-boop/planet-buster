@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Planet buster</title>
-<meta name="claude:search" content="A 3D game about blowing up toy planets one after another. The player starts with one stack of TNT, drops it on a low-poly planet, collects resources from the crater, then mixes materials into bigger and stranger bombs (giant duck, black hole, pizza cutter) and airplanes to drop them from until the planet bursts, then pilots a spaceship through the debris to the next one. Plays with keyboard, touch or a game controller. Bright red TNT-crate look against dark space. Also: bomb builder, plane builder, planet destroyer, crafting and flying game.">
+<meta name="claude:search" content="A 3D game about blowing up toy planets one after another. The player starts with one stack of TNT, drops it on a low-poly planet, collects resources from the crater, then mixes materials into bigger and stranger bombs (giant duck, black hole, pizza cutter) and airplanes to drop them from until the planet bursts, then pilots a spaceship through the debris to the next one. Planets fight back with homing missiles and shields. Plays with keyboard, touch or a game controller. Bright red TNT-crate look against dark space. Also: bomb builder, plane builder, planet destroyer, crafting and flying game.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:dark;--red:#cf2229;--deep:#9c1219;--dark:#260812;--hot:#ffd84a;--ink:#fff}
@@ -39,7 +39,7 @@ button:disabled{cursor:not-allowed}
 #bar{height:16px;background:#0007;border-radius:4px;overflow:hidden;margin:6px 0 4px}
 #bar i{display:block;height:100%;background:var(--hot);width:100%}
 #pl p{margin:0;font-size:14px}
-#ammo{margin-top:8px}#abar{display:flex;gap:3px;height:16px;margin-bottom:4px}#abar i{flex:1;background:#0007;border-radius:3px}#abar .f{background:#fff}#abar.low .f{background:#ff5a4a}#ammo p{font-weight:700}
+#ammo{margin-top:8px;display:grid;grid-template-columns:3fr 2fr;gap:14px}#ammo[hidden]{display:none}.bl{display:flex;gap:2px;height:16px;margin-bottom:4px}.bl i{flex:1;background:#0007;border-radius:3px}#abar .f{background:#fff}#hbar .f{background:#6fe08a}.bl.low .f{background:#ff5a4a}#ammo p{font-weight:700}
 #mute{position:absolute;top:8px;right:10px;width:44px;height:44px;background:none}
 #mute svg{width:24px}
 #tip{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--dark);padding:9px 16px;border-radius:6px;font-weight:500;text-align:center;width:max-content;max-width:92%}
@@ -111,7 +111,7 @@ button:disabled{cursor:not-allowed}
   <canvas id="c" aria-label="Planet view"></canvas>
   <div id="flash"></div><div id="pops"></div>
   <div id="hud"><div id="res"></div>
-   <div id="pl"><h1 id="pname">Loading planet</h1><div id="bar"><i></i></div><p id="phealth"></p><div id="ammo" hidden><div id="abar"></div><p id="atext"></p></div></div>
+   <div id="pl"><h1 id="pname">Loading planet</h1><div id="bar"><i></i></div><p id="phealth"></p><div id="ammo" hidden><div><div id="abar" class="bl"></div><p id="atext"></p></div><div><div id="hbar" class="bl"></div><p id="htext"></p></div></div></div>
    <button id="mute" aria-label="Sound on or off"></button></div>
   <div id="pick"></div>
   <div id="tip" role="status"></div>
@@ -126,6 +126,7 @@ button:disabled{cursor:not-allowed}
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script src="data.js"></script>
 <script src="world.js"></script>
+<script src="defence.js"></script>
 <script src="inventions.js"></script>
 <script src="space.js"></script>
 <script src="game.js"></script>

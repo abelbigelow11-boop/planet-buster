@@ -42,6 +42,33 @@ function place(m,d,h,fw){m.position.copy(d).multiplyScalar(Math.max(ground(d),60
 // a new special bomb turns up every 4 drops, and for every 8% of the planet you destroy
 function invent(){const w=clamp(1+Math.floor(G.drops/4+(1-integrity())*12.5),1,99),o=G.made[G.pi]||0;if(w>o){G.made[G.pi]=w;fresh_.add(100+G.pi*100+w-1);note('New invention: '+specOf(100+G.pi*100+w-1).n+(can(stats({c:0,f:0,m:[],h:0,x:100+G.pi*100+w-1}).cost)?'. Find it in the Bombs tab':''));tone(700,1400,.18,.1)}}
 const fresh_=new Set();
+// ---------- the planet fights back
+const missiles=[],sh={up:false,hp:0,max:1,down:0,flash:0,seen:false};let warned=false;
+const alive=k=>props.filter(o=>o.k===k&&!o.dead),dmgNow=()=>1-integrity();
+function clearMissiles(){for(const m of missiles)free(m.m);missiles.length=0}
+function resetDefence(){clearMissiles();Object.assign(sh,{up:false,hp:0,down:0,flash:0,seen:false});dome.visible=false;warned=false}
+function raise(){sh.up=true;sh.max=sh.hp=RULES.shieldHp(curP.hard,dmgNow());const c=RES[curP.mat][1];domeMat.uniforms.c.value.set(c);domeNet.material.color.set(c);tone(120,700,.9,.14);note(sh.seen?'The shield is back up! Bomb the glowing generators to stop it for good':curP.n+' raised a shield! Hit it until it shatters, then bomb the glowing generators');sh.seen=true}
+function shieldHit(f,d){const P=stats(f.b).P*(f.b.x?2:1),R=clamp(7*Math.cbrt(P/curP.hard),4,40),at=d.clone().multiplyScalar(SHIELD_R);sh.hp-=P;sh.flash=1;G.n++;dirty=true;airBoom(at,clamp(R*.3,1.5,9));sBoom(R*.7);tone(900,300,.3,.12,'square');shake=Math.max(shake,mode==='fly'?.6:1);
+ const r=rings[rn++%10];r.t=0;r.r=R*1.8;r.m.visible=true;r.m.position.copy(at);r.m.quaternion.setFromUnitVectors(FZ,d);
+ const q=P**.73*curP.loot,l={s:4*q,p:5*q};gain(l);pop({p:at.clone()},l);
+ if(sh.hp<=0){sh.up=false;sh.down=DOWN_TIME;flash(.5);rumble(700,1);for(let i=0;i<6;i++)tone(1800-i*220,200,.35,.07,'triangle',i*.05);for(let i=0;i<150;i++){const v=new V3().randomDirection();puff(fire,{p:v.clone().multiplyScalar(SHIELD_R),v:v.clone().multiplyScalar(6+Math.random()*16),s:1+Math.random()*2.4,life:.8+Math.random(),c:i%3?RES[curP.mat][1]:'#fff'})}note('Shield shattered! It comes back in '+DOWN_TIME+' seconds unless you destroy the generators')}uiT=9}
+function launchMissile(){const p=planePos(),L=alive('gun').map(o=>({o,at:o.d.clone().multiplyScalar(ground(o.d)+4)})).filter(q=>{const v=q.at.clone().sub(p),l=v.length();return l<130&&l>30&&v.dot(fl.f)>l*-.1});if(!L.length)return false;
+ const q=L[Math.random()*L.length|0],m=missileModel();m.position.copy(q.at);scene.add(m);missiles.push({m,t:0,dir:q.o.d.clone(),smoke:0});tone(200,900,.5,.12,'sawtooth');airBoom(q.at,1);if(!warned){warned=true;note('Missile! Swerve when it gets close, and bomb the red launchers')}return true}
+function planeHit(m){fl.hp--;fl.safe=1.2;airBoom(m.m.position,3);sBoom(26);flash(.35);shake=2.2;rumble(450,1);uiT=9;
+ if(fl.hp<=0){airBoom(planePos(),6);sBoom(60);let lost=0;for(const k in fl.load){const n=Math.ceil(fl.load[k]/2);lost+=n;fl.load[k]-=n}land();note('Shot down!'+(lost?` You lost ${lost} bomb${lost>1?'s':''}.`:'')+' Dodge the missiles or fit a tougher body')}}
+function stepDefence(dt){if(won){dome.visible=false;return}const D=dmgNow(),active=mode==='fly'||(mode==='shop'&&tab==='drop');
+ if(!sh.up&&active){sh.down-=dt;if(sh.down<=0&&RULES.shieldOn(G.pi,D)&&alive('gen').length)raise()}
+ if(sh.up&&!alive('gen').length){sh.up=false;sh.down=1e9}
+ dome.visible=sh.up;if(sh.up){sh.flash=Math.max(0,sh.flash-dt*2.5);domeMat.uniforms.f.value=sh.flash;domeMat.uniforms.k.value=clamp(sh.hp/sh.max,0,1);domeNet.material.opacity=.07+.2*sh.hp/sh.max+sh.flash*.4;domeNet.rotation.y+=dt*.05}
+ if(!fl)return;fl.safe-=dt;
+ if(RULES.missilesOn(G.pi,D)&&wide<=0&&fl.t>4&&fl.cur){fl.gun-=dt;if(fl.gun<=0&&missiles.length<RULES.most(G.pi))fl.gun=launchMissile()?RULES.every(G.pi):.6}
+ const p=planePos(),sp=eq('eng').speed*1.12+9,turn_=RULES.turn(G.pi);
+ for(let i=missiles.length-1;i>=0;i--){const m=missiles[i];if(!m)continue;m.t+=dt;const o=m.m.position,to=p.clone().sub(o),l=to.length(),want=to.clone().addScaledVector(fl.f,Math.min(l/(sp*1.3),1.6)*eq('eng').speed).normalize();if(m.t>.8&&m.dir.dot(to)<0)m.lost=true; // flew past: it can't find you again
+  const a=m.dir.angleTo(want);if(m.t>.35&&a>1e-3&&!m.lost&&!(m.near||=l<RULES.commit(G.pi)&&m.t>.9))m.dir.lerp(want,Math.min(1,turn_*(m.t<1.4?2:1)*dt/a)).normalize();o.addScaledVector(m.dir,sp*dt);m.m.lookAt(o.clone().add(m.dir));
+  if((m.smoke-=dt)<=0){m.smoke=.05;puff(solid,{p:o.clone().addScaledVector(m.dir,-2),v:new V3(),s:.75,life:.7,c:'#e9e2e6'})}
+  const hitP=l<3.4,gone=m.t>6||(m.lost&&l>45)||o.length()<ground(o.clone().normalize());if(!hitP&&!gone)continue;
+  missiles.splice(i,1);if(hitP&&fl.safe<=0&&wide<=0){planeHit(m);free(m.m);if(!fl)return}else{airBoom(o,1.8);free(m.m)}}
+ if(missiles.length){fl.beep=(fl.beep||0)-dt;const n=Math.min(...missiles.map(m=>m.m.position.distanceTo(p)));if(fl.beep<=0){fl.beep=clamp(n/110,.12,.7);tone(1250,1250,.05,.05,'square')}}}
 function detonate(f,d){const b=f.b,st=stats(b),has=m=>b.m.includes(m),P=st.P;let hits=[{d,P,t:0}],X=b.x;
  const off=(d,a,r)=>{const t=new V3(0,1,0).cross(d);if(t.lengthSq()<.01)t.set(1,0,0);t.normalize().applyAxisAngle(d,a);return d.clone().addScaledVector(t,r/R0).normalize()};
  const Rr=st.R/Math.cbrt(curP.hard),fw=(f.fwd||camUp).clone().projectOnPlane(d).normalize(),ax=d.clone().cross(fw).normalize(),on=a=>d.clone().applyAxisAngle(ax,a),list=(n,fn)=>[...Array(n)].map((_,i)=>fn(i));
@@ -76,13 +103,14 @@ function hit(h){const q=Math.cbrt(h.P/curP.hard),R=7*q*(h.wr||1)*(h.dr?.75:1),D=
  boomFx(h.d,Math.max(R,4),h.c);if(h.candy)for(let i=0;i<26;i++)puff(fire,{p:h.d.clone().multiplyScalar(ground(h.d)+1),v:new V3().randomDirection().addScaledVector(h.d,1.4).multiplyScalar(14+R*Math.random()),s:.5+R*.045,life:1.9,g:30,c:h.lm?['#ff5a8a','#ffd84a','#3fc6d6','#8ad24a','#ff8a2e'][i%5]:i%3?'#fff4cf':'#ffe27a'});const l=crater(h.d,R,D);for(const k in l)l[k]*=h.mult*curP.loot*curP.hard*yieldOf(h.P);
  for(const o of props){if(o.dead||o.d.distanceTo(h.d)*R0>R*(h.suck||1.05))continue;o.dead=true;setProp(o);const m=h.mult*curP.loot;
   if(o.k==='tree')l.p=(l.p||0)+2*m;if(o.k==='rock')l.s=(l.s||0)+7*m;if(o.k==='gem')l.c=(l.c||0)+3*m;if(o.k==='bot'){l.s=(l.s||0)+30*m;l.p=(l.p||0)+10*m}
+  if(o.k==='gun'){l.s=(l.s||0)+45*m;l.c=(l.c||0)+4*m}if(o.k==='gen'){l.c=(l.c||0)+12*m;l.u=(l.u||0)+3*m;const n=alive('gen').length;note(n?n+' shield generator'+(n>1?'s':'')+' left':'All generators destroyed. No more shield!')}
   if(o.k==='tank'){l.p=(l.p||0)+15*m;queue.push({d:o.d,P:5*curP.hard,t:.35,mult:h.mult,c:'#ffd84a'});busy++}}
  gain(l);G.n++;dirty=true;sBoom(R);rumble(80+R*7,R/70);shake=Math.max(shake,Math.min(5,R*(mode==='fly'?.05:.09)));
  if(R>30)flash(Math.min(.75,R/110));pop(h.d,l);uiT=9;if(integrity()<=0)destroyed()}
 function flash(o){const f=$('flash');if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;f.style.transition='none';f.style.opacity=o;f.offsetWidth;f.style.transition='opacity .9s';f.style.opacity=0}
 function pop(d,l){if($('pops').childElementCount>9)return;const p=(d.isVector3?d.clone().multiplyScalar(ground(d)+4):d.p).project(cam);if(p.z>1||Math.abs(p.x)>1.1)return;const e=document.createElement('div');e.className='pop';e.innerHTML=Object.keys(l).filter(k=>l[k]>=1).map(k=>`<span class="r">${icon(k)}+${fmt(l[k])}</span>`).join('');
  e.style.left=clamp((p.x+1)*50,14,86)+'%';e.style.top=clamp((1-p.y)*50,24,90)+'%';$('pops').append(e);setTimeout(()=>e.remove(),1700)}
-function destroyed(){won=true;planet.visible=clouds.visible=target.visible=false;for(const k in pm)pm[k].visible=false;queue.length=0;for(const a of actors)free(a.m);actors.length=0;for(const f of falling)free(f.m);falling.length=0;busy=0;if(fl)land(true);
+function destroyed(){won=true;planet.visible=clouds.visible=target.visible=false;for(const k in pm)pm[k].visible=false;queue.length=0;for(const a of actors)free(a.m);actors.length=0;for(const f of falling)free(f.m);falling.length=0;busy=0;if(fl)land(true);clearMissiles();dome.visible=false;
  for(let i=0;i<260;i++){const d=new V3().randomDirection(),r=Math.random();puff(solid,{p:d.clone().multiplyScalar(30+r*65),v:d.clone().multiplyScalar(18+Math.random()*50),s:4+Math.random()*13,life:7+Math.random()*5,g:.001,free:true,c:[curP.col[2],curP.col[0],'#5a4038','#c43a18','#ff8a1e'][i%5]});
   puff(fire,{p:d.clone().multiplyScalar(20+r*50),v:new V3().randomDirection().multiplyScalar(110*Math.random()),s:8+Math.random()*24,life:1+Math.random()*2.4,c:['#fff','#ffe27a','#ff8a1e','#ff5a1f'][i%4]})}
  for(let i=0;i<3;i++){const r=rings[i];r.t=-i*.12;r.r=420-i*60;r.m.visible=true;r.t=0;r.m.position.set(0,0,0);r.m.quaternion.setFromEuler(new T.Euler(1.2+i*.4,i,0))}
@@ -90,7 +118,7 @@ function destroyed(){won=true;planet.visible=clouds.visible=target.visible=false
  const m=curP.loot,b={s:4000*m,p:2500*m,c:300*m,u:80*m,a:10*m,[curP.mat]:150};gain(b);G.sel=G.inv[G.sel]?G.sel:TNT;save();ui();
  rumble(1400,1);setTimeout(()=>{winCard(b);card=true;ui();$('next').focus()},3600)}
 function winCard(b){const nx=planetOf(G.pi+1);$('wt').textContent=curP.n+' is gone';$('wp').textContent=`It took ${G.n} explosion${G.n===1?'':'s'}. Fly your spaceship through the debris to ${nx.n}, where you can mine ${RES[nx.mat][0].toLowerCase()}. Bombs you already built come with you, but you can’t build this planet’s special bombs again, so stock up before you go!`;$('wc').innerHTML=b?costs(b):''}
-const setPlanet=()=>{curP=planetOf(G.pi);let s=null;if(G.dig){try{const a=atob(G.dig);if(a.length===VN){s=new Uint8Array(VN);for(let i=0;i<VN;i++)s[i]=a.charCodeAt(i)}}catch(e){}}
+const setPlanet=()=>{resetDefence();curP=planetOf(G.pi);let s=null;if(G.dig){try{const a=atob(G.dig);if(a.length===VN){s=new Uint8Array(VN);for(let i=0;i<VN;i++)s[i]=a.charCodeAt(i)}}catch(e){}}
  makePlanet(G.pi,s);};
 $('next').onclick=()=>launch();
 function launch(){if(!won||!card||mode==='space')return;mode='space';for(const k in held)held[k]=0;$('app').classList.add('fly');$('drop').textContent='Fire';$('land').textContent='Skip';noteT=0;
@@ -105,12 +133,12 @@ function arrive(wreck){if(mode!=='space')return;const l=Space.st.got;Space.stop(
 // ---------- flying
 const held={};let planeM=null,camUp=new V3(0,1,0);
 function takeoff(){fixLoad();if(won||!planeOk()||!ln(load))return;mode='fly';fl={load:{...load},d:camDir().clone(),alt:30,t:0,bank:0,cur:null,end:0,g0:{...G.res}};for(const k in fl.load){G.inv[k]-=fl.load[k];if(!fl.load[k])delete fl.load[k]}
- fl.total=ln(fl.load);fl.cur=Object.keys(fl.load)[0];fl.f=new V3(0,1,0).cross(fl.d);if(fl.f.lengthSq()<.01)fl.f.set(1,0,0);fl.f.normalize();
+ fl.total=ln(fl.load);fl.hp=fl.maxHp=PLANE_HP[G.eq.body];fl.safe=0;fl.gun=1;fl.cur=Object.keys(fl.load)[0];fl.f=new V3(0,1,0).cross(fl.d);if(fl.f.lengthSq()<.01)fl.f.set(1,0,0);fl.f.normalize();
  planeM=planeModel(G.eq,G.paint);scene.add(planeM);$('app').classList.add('fly');camUp.copy(fl.d);combo=0;resize();ui();tone(90,240,1.2,.12,'sawtooth')}
 function land(q){for(const k in fl.load)G.inv[k]=(G.inv[k]||0)+fl.load[k];const g={};for(const k in fl.g0)if(G.res[k]-fl.g0[k]>=1)g[k]=G.res[k]-fl.g0[k];
- orbit.dir.copy(fl.d);offPole();ptr.clear();free(planeM);planeM=null;fl=null;mode='shop';for(const k in held)held[k]=0;$('app').classList.remove('fly');load=null;manual=false;target.visible=false;if(!q){tab='plane';setMin(false);note(Object.keys(g).length?'Flight brought home '+Object.keys(g).map(k=>fmt(g[k])+' '+RES[k][0].toLowerCase()).join(', '):'Landed safely')}resize();save();ui()}
+ clearMissiles();orbit.dir.copy(fl.d);offPole();ptr.clear();free(planeM);planeM=null;fl=null;mode='shop';for(const k in held)held[k]=0;$('app').classList.remove('fly');load=null;manual=false;target.visible=false;if(!q){tab='plane';setMin(false);note(Object.keys(g).length?'Flight brought home '+Object.keys(g).map(k=>fmt(g[k])+' '+RES[k][0].toLowerCase()).join(', '):'Landed safely')}resize();save();ui()}
 const GRAV=42;
-function fallSim(p,v){p=p.clone();v=v.clone();for(let i=0;i<160;i++){v.addScaledVector(p,-GRAV*.04/p.length());p.addScaledVector(v,.04);const d=p.clone().normalize();if(p.length()<=ground(d))return d}return p.normalize()}
+function fallSim(p,v){p=p.clone();v=v.clone();for(let i=0;i<160;i++){v.addScaledVector(p,-GRAV*.04/p.length());p.addScaledVector(v,.04);const d=p.clone().normalize();if(p.length()<=(sh.up?SHIELD_R:ground(d)))return d}return p.normalize()}
 const planePos=()=>fl.d.clone().multiplyScalar(R0+fl.alt);
 function letGo(spread){const k=fl.cur,v=fl.f.clone().multiplyScalar(eq('eng').speed);if(spread)v.addScaledVector(fl.f.clone().cross(fl.d),(Math.random()-.5)*26).addScaledVector(fl.f,(Math.random()-.5)*14);
  release(k,planePos().addScaledVector(fl.d,-2.5),v,true,fl.f.clone());if(!--fl.load[k]){delete fl.load[k];fl.cur=Object.keys(fl.load)[0]||null}}
@@ -125,7 +153,7 @@ function stepFly(dt){fl.t+=dt;const sp=eq('eng').speed,tr=eq('wing').turn,x=stee
  const p=planePos(),rt=fl.f.clone().cross(fl.d);planeM.position.copy(p);planeM.matrixAutoUpdate=true;
  M.makeBasis(fl.d.clone().cross(fl.f),fl.d,fl.f);planeM.quaternion.setFromRotationMatrix(M);planeM.rotateZ(fl.bank*.7);planeM.rotateX(-y*.2);for(const s of planeM.spin)s.rotation.z+=dt*26;
  if(held.drop||padFire)dropFly();stepDump(dt);
- if(fl.cur){const s=stats(parse(fl.cur));aim(fallSim(p,fl.f.clone().multiplyScalar(sp)),clamp(s.R/Math.cbrt(curP.hard),3,20))}else target.visible=false;
+ if(fl.cur){const s=stats(parse(fl.cur));aim(fallSim(p,fl.f.clone().multiplyScalar(sp)),clamp(s.R/Math.cbrt(curP.hard),3,20),sh.up&&SHIELD_R)}else target.visible=false;
  for(const b of balloons)if(!b.t&&b.g.position.distanceTo(p)<8){b.t=25;const m=curP.loot*(1+lift()*.06),l={s:40*m,p:25*m};if(m>2)l.c=2*m;gain(l);tone(500,900,.12,.15);tone(900,1500,.16,.15,'triangle',.1);pop({p:p.clone()},l);ui()}
  if(!fl.cur&&!busy){fl.end+=dt;if(fl.end>1.6)return land()}}
 
@@ -165,7 +193,7 @@ let html='',pend=false;
 function ui(){ // free TNT so nobody ever gets stuck
  if(!busy&&!fl&&!won&&!usable()&&!can(stats(parse(TNT)).cost)){G.inv[TNT]=(G.inv[TNT]||0)+1;G.sel=TNT;note('You found a spare stack of TNT')}
  $('res').innerHTML=Object.keys(RES).filter((k,i)=>i<2||(G.res[k]>=1&&(i<5||k===curP.mat||(mode==='shop'&&(tab==='bomb'||tab==='ship'))))).map(k=>`<span class="r" title="${RES[k][0]}">${icon(k)}${fmt(G.res[k])}</span>`).join('');
- $('pname').textContent=curP.n;const h=won?0:integrity()*100;$('bar').firstChild.style.width=h+'%';$('phealth').textContent=won?'Destroyed':(h>99.99?'100':h>=99?h.toFixed(2):h.toFixed(1))+'% of the planet left';
+ $('pname').textContent=curP.n;const h=won?0:integrity()*100;$('bar').firstChild.style.width=h+'%';$('phealth').textContent=won?'Destroyed':(h>99.99?'100':h>=99?h.toFixed(2):h.toFixed(1))+'% of the planet left'+(sh.up?'. Shield at '+Math.ceil(clamp(sh.hp/sh.max,0,1)*100)+'%':sh.seen&&alive('gen').length?'. Shield down':'');
  $('win').classList.toggle('show',won&&card&&mode==='shop'&&tab!=='ship');
  if(mode==='space'){const q=Space.st;$('pname').textContent='To '+q.to.n;$('bar').firstChild.style.width=Space.progress()*100+'%';$('phealth').textContent=`Shield ${Math.max(0,q.shield)} of ${q.max}`}
  $('mute').innerHTML=`<svg viewBox="0 0 24 24" fill="#fff"><path d="M3 9h4l6-5v16l-6-5H3z"/><path fill="none" stroke="#fff" stroke-width="2" d="${G.mute?'M16 9l6 6m0-6l-6 6':'M16 8q4 4 0 8m3-11q6 7 0 14'}"/></svg>`;
@@ -209,7 +237,7 @@ function vPlane(){fixLoad();const ok=planeOk(),L=lift(),w=lw(load),n=ln(load);
  else h+=`<p>Build a body, wings, an engine and a bomb bay to get airborne. You keep every part you build and can swap them any time.</p><p>Still needed: ${Object.keys(PART).filter(k=>G.eq[k]==null).map(k=>PART[k].n.toLowerCase()+' ('+PART[k].list[0].cost.s+' scrap)').join(', ')}.</p>`;
  h+=partList(PART);
  return h+paints()}
-function partList(P){let h='';for(const k in P){const L=P[k].list.map((p,i)=>{const own=G.own[k].includes(i);return!own&&!can(p.cost)?'':`<button class="opt ${G.eq[k]===i?'on':''} ${!own&&!can(p.cost)?'no':''}" id="${k}${i}" data-a="part" data-k="${k}" data-v="${i}"><b>${p.n}</b><small>${[p.speed&&'Speed '+p.speed,p.turn&&'Turning '+p.turn,p.lift&&'Lifts '+p.lift+' t',p.cap&&'Holds '+p.cap+' bombs',p.shield&&'Shield '+p.shield,p.v&&'Speed '+p.v,p.shots&&'Power '+p.dmg*p.shots,p.reach&&'Reach '+p.reach+' m'].filter(Boolean).join(', ')}</small><span class="cost">${own?(G.eq[k]===i?'Fitted':'Fit'):costs(p.cost,true)}</span></button>`}).join('');if(L)h+=`<h3>${P[k].n}</h3>`+L}
+function partList(P){let h='';for(const k in P){const L=P[k].list.map((p,i)=>{const own=G.own[k].includes(i);return!own&&!can(p.cost)?'':`<button class="opt ${G.eq[k]===i?'on':''} ${!own&&!can(p.cost)?'no':''}" id="${k}${i}" data-a="part" data-k="${k}" data-v="${i}"><b>${p.n}</b><small>${[p.speed&&'Speed '+p.speed,p.turn&&'Turning '+p.turn,P[k]===PART.body&&'Health '+PLANE_HP[i],p.lift&&'Lifts '+p.lift+' t',p.cap&&'Holds '+p.cap+' bombs',p.shield&&'Shield '+p.shield,p.v&&'Speed '+p.v,p.shots&&'Power '+p.dmg*p.shots,p.reach&&'Reach '+p.reach+' m'].filter(Boolean).join(', ')}</small><span class="cost">${own?(G.eq[k]===i?'Fitted':'Fit'):costs(p.cost,true)}</span></button>`}).join('');if(L)h+=`<h3>${P[k].n}</h3>`+L}
  return h+'<p>Better parts show up here when you have the resources for them.</p>'}
 const paints=()=>`<h3>Paint</h3><div class="sw">${PAINT.map((c,i)=>`<button id="pt${i}" data-a="paint" data-v="${c}" class="${c===G.paint?'on':''}" style="background:${c}" aria-label="Paint ${i+1}"></button>`).join('')}</div>`;
 function vShip(){const q=k=>SHIP[k].list[G.eq[k]];return`<h2>Spaceship dock</h2>`+stat('Shield',q('hull').shield,14,q('hull').shield)+stat('Speed',q('thr').v,165,q('thr').v)+stat('Power',q('gun').dmg*q('gun').shots,9,q('gun').dmg*q('gun').shots)+stat('Scoop',q('mag').reach,24,q('mag').reach+' m')
@@ -232,8 +260,9 @@ $('grab').onclick=()=>{if(performance.now()-swiped>300)setMin(!G.min)};
  b.addEventListener('touchend',e=>{if(!t||!phone())return;const q=e.changedTouches[0],y=q.clientY-t[1];if(y>70&&y>Math.abs(q.clientX-t[0])*1.5&&b.scrollTop<=0)setMin(true);t=null},{passive:true})}
 $('pick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.q){const c=stats(parse(TNT)).cost;if(can(c)){pay(c);G.inv[TNT]=(G.inv[TNT]||0)+1;G.sel=TNT;tone(300,600,.12,.12)}}else G.sel=b.dataset.k;b.blur();dirty=true;ui()};
 // bombs left on the plane: one block per bomb, or a share of 24 blocks for very big loads
-let ammoKey='';function vAmmo(){$('ammo').hidden=!fl;if(!fl)return;const n=ln(fl.load),t=fl.total,k=n+'/'+t;if(k===ammoKey)return;ammoKey=k;const B=Math.min(t,24),f=Math.ceil(n/t*B);
- $('abar').innerHTML=Array.from({length:B},(_,i)=>`<i class="${i<f?'f':''}"></i>`).join('');$('abar').classList.toggle('low',n<=t*.25);$('atext').textContent=n?`${n} of ${t} bombs left`:'No bombs left'}
+let ammoKey='';function vAmmo(){$('ammo').hidden=!fl;if(!fl)return;const n=ln(fl.load),t=fl.total,k=n+'/'+t+'/'+fl.hp;if(k===ammoKey)return;ammoKey=k;const B=Math.min(t,24),f=Math.ceil(n/t*B);
+ $('abar').innerHTML=Array.from({length:B},(_,i)=>`<i class="${i<f?'f':''}"></i>`).join('');$('abar').classList.toggle('low',n<=t*.25);$('hbar').innerHTML=Array.from({length:fl.maxHp},(_,i)=>`<i class="${i<fl.hp?'f':''}"></i>`).join('');$('hbar').classList.toggle('low',fl.hp<=fl.maxHp*.34);$('htext').textContent='Plane health';
+ $('atext').textContent=n?`${n} of ${t} bombs left`:'No bombs left'}
 let pickHtml='';function vPick(){const on=G.min&&mode==='shop'&&tab==='drop'&&!won;$('pick').style.display=on?'flex':'none';if(!on)return;
  const h=keys().filter(k=>CASE[parse(k).c].w<=HAND).map(k=>`<button data-k="${k}" class="${k===G.sel?'on':''}">${esc(nameOf(k))} x${G.inv[k]}</button>`).join('')+(can(stats(parse(TNT)).cost)?'<button class="go" data-q="1">Build a TNT</button>':'');if(h!==pickHtml)$('pick').innerHTML=pickHtml=h}
 $('tabs').onclick=e=>{if(performance.now()-swiped<300)return;const b=e.target.closest('button');if(b){setMin(false);tab=b.dataset.tab;if(tab==='bomb')trim();$('body').scrollTop=0;target.visible=false;ui()}};
@@ -292,9 +321,9 @@ const look=new V3(),cp=new V3(0,0,330);let last=performance.now(),saveT=0;
 function step(dt){
  if(comboT>0)comboT-=dt;wide=Math.max(0,wide-dt);
  for(let i=queue.length-1;i>=0;i--){const q=queue[i];if(!q)continue;q.t-=dt;if(q.t<=0){queue.splice(i,1);hit(q)}}
- for(let i=falling.length-1;i>=0;i--){const f=falling[i];if(!f)continue;const p=f.m.position;f.v.addScaledVector(p,-GRAV*dt/p.length());p.addScaledVector(f.v,dt);f.m.lookAt(p.clone().add(f.v));const d=p.clone().normalize();if(p.length()<=ground(d)){free(f.m);falling.splice(i,1);busy--;G.drops++;detonate(f,d);invent()}}
+ for(let i=falling.length-1;i>=0;i--){const f=falling[i];if(!f)continue;const p=f.m.position;f.v.addScaledVector(p,-GRAV*dt/p.length());p.addScaledVector(f.v,dt);f.m.lookAt(p.clone().add(f.v));const d=p.clone().normalize();if(sh.up&&p.length()<=SHIELD_R&&p.length()>SHIELD_R-12){free(f.m);falling.splice(i,1);busy--;G.drops++;shieldHit(f,d);invent();continue}if(p.length()<=ground(d)){free(f.m);falling.splice(i,1);busy--;G.drops++;detonate(f,d);invent()}}
  for(let i=actors.length-1;i>=0;i--){const a=actors[i];a.t+=dt;if(a.t>=a.life){free(a.m);actors.splice(i,1)}else a.fn(a.t,a.m)}
- if(fl)stepFly(dt);stepFx(dt);
+ if(fl)stepFly(dt);stepDefence(dt);stepFx(dt);
  for(const b of balloons){b.t=Math.max(0,b.t-dt);b.g.visible=!!fl&&!b.t;b.g.position.copy(b.d).multiplyScalar(R0+31);b.g.quaternion.setFromUnitVectors(UP,b.d)}}
 function camera(dt){const ease=k=>1-Math.exp(-k*dt);let want,at,up;const f=cam.aspect<1?1/Math.max(.55,cam.aspect):1;
  if(mode==='shop'){if(tab==='drop'&&!busy&&!hover&&!ptr.size&&performance.now()-lastDrag>4000)turn(-dt*.03,0);
@@ -310,10 +339,10 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  if((uiT+=dt)>.5){uiT=0;ui()}if((saveT+=dt)>6){saveT=0;if(dirty)save()}
  if(mode==='shop'&&tab!=='drop'&&!busy&&(!won||(card&&tab==='ship'))){preview();spinY+=ptr.size?0:dt*.5;holder.rotation.y=spinY;for(const s of holder.m.spin||[])s.rotation.z+=dt*12;
   const z=cam.aspect<1.1?1.1/cam.aspect:1;cam.position.set(0,3.4*z,11.5*z);cam.up.set(0,1,0);cam.lookAt(0,-.4,0);renderer.render(shop,cam);return}
- camera(dt);if(mode==='shop'){if(hover&&tab==='drop'&&!ptr.size&&!won&&G.inv[G.sel]>0)aim(hover,clamp(stats(parse(G.sel)).R/Math.cbrt(curP.hard),3,60));else target.visible=false}
+ camera(dt);if(mode==='shop'){if(hover&&tab==='drop'&&!ptr.size&&!won&&G.inv[G.sel]>0)aim(hover,clamp(stats(parse(G.sel)).R/Math.cbrt(curP.hard),3,60),sh.up&&SHIELD_R);else target.visible=false}
  scene.background.lerp(tc.set(fl&&!wide?curP.sky:'#260812'),1-Math.exp(-3*dt));stars.visible=!fl||wide>0;
  renderer.render(scene,cam)}
 $('app').classList.toggle('min',!!G.min);setPlanet();G.made[G.pi]=G.made[G.pi]||1;if(G.space){won=card=true;planet.visible=clouds.visible=false;for(const k in pm)pm[k].visible=false;winCard()}
 resize();resize.on=true;ui();requestAnimationFrame(frame);
-window.game={get mode(){return mode},get card(){return card},get G(){return G},get fl(){return fl},get busy(){return busy},ui,step,throwAt,takeoff,dropFly,dropAll,integrity,stats,parse,tab:t=>{tab=t;ui()}};
+window.game={get mode(){return mode},get card(){return card},get G(){return G},get fl(){return fl},get busy(){return busy},ui,step,throwAt,takeoff,dropFly,dropAll,sh,missiles,alive,RULES,integrity,stats,parse,tab:t=>{tab=t;ui()}};
 }
